@@ -585,6 +585,7 @@ async function vigiarPagamentos() {
 // Versão do WhatsApp Web: a de dentro da biblioteca envelhece e o WhatsApp passa a recusar (erro 428/405).
 // Ordem: config.whatsapp_versao (manual) > site do WhatsApp Web > lista da Baileys > a da biblioteca.
 let versaoWA = null;
+const VERSAO_RESERVA = [2, 3000, 1057592915]; // conferida em dez/2026
 async function versaoWhatsApp(forcar = false) {
   if (Array.isArray(config.whatsapp_versao)) return config.whatsapp_versao;
   if (versaoWA && !forcar) return versaoWA;
@@ -598,10 +599,21 @@ async function versaoWhatsApp(forcar = false) {
       }
     } catch {}
   }
-  E.log("⚠️  Não consegui descobrir a versão atual do WhatsApp Web; usando a da biblioteca.");
-  return undefined;
+  E.log(`Não consegui consultar a versão do WhatsApp Web; usando ${VERSAO_RESERVA.join(".")}.`);
+  return VERSAO_RESERVA;
 }
 let quedasSeguidas = 0;
+// Como o bot se apresenta ao WhatsApp. "Mac + app Desktop" passou a ser recusado (erro 428 antes do QR);
+// "navegador Chrome" funciona. Se uma for recusada várias vezes seguidas, tenta a próxima.
+const IDENTIDADES = [Browsers.macOS("Chrome"), Browsers.windows("Chrome"), Browsers.ubuntu("Chrome")];
+// Depois de conectar, a identidade que funcionou fica gravada e é sempre reutilizada.
+const ARQ_IDENT = E.caminho("data", "identidade.txt");
+let identAtual = 0;
+const identidade = () => {
+  const salva = fs.existsSync(ARQ_IDENT) && fs.existsSync(E.caminho("auth", "creds.json")) ? Number(fs.readFileSync(ARQ_IDENT, "utf8")) : NaN;
+  identAtual = Number.isInteger(salva) && IDENTIDADES[salva] ? salva : Math.floor(quedasSeguidas / 4) % IDENTIDADES.length;
+  return IDENTIDADES[identAtual];
+};
 let estadoAuth = null;
 // Registro detalhado da conexão (para diagnóstico): data/whatsapp.log, recomeça a cada vez que o bot liga.
 const logWA = pino({ level: "debug" }, pino.destination({ dest: E.caminho("data", "whatsapp.log"), append: false, sync: true }));
@@ -613,7 +625,7 @@ async function conectar() {
     version,
     auth: state,
     logger: logWA,
-    browser: Browsers.macOS("Desktop"),
+    browser: identidade(),
     markOnlineOnConnect: false,
   });
 
@@ -626,6 +638,7 @@ async function conectar() {
     }
     if (connection === "open") {
       quedasSeguidas = 0;
+      fs.writeFileSync(ARQ_IDENT, String(identAtual));
       E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
       agendador();
       if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); }
