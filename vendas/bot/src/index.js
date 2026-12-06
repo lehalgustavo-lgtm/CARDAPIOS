@@ -5,6 +5,7 @@ import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason,
   fetchLatestBaileysVersion,
+  fetchLatestWaWebVersion,
   Browsers,
 } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
@@ -580,9 +581,29 @@ async function vigiarPagamentos() {
 }
 
 // ---------- conexão ----------
+// Versão do WhatsApp Web: a de dentro da biblioteca envelhece e o WhatsApp passa a recusar (erro 428/405).
+// Ordem: config.whatsapp_versao (manual) > site do WhatsApp Web > lista da Baileys > a da biblioteca.
+let versaoWA = null;
+async function versaoWhatsApp(forcar = false) {
+  if (Array.isArray(config.whatsapp_versao)) return config.whatsapp_versao;
+  if (versaoWA && !forcar) return versaoWA;
+  for (const [nome, buscar] of [["WhatsApp Web", fetchLatestWaWebVersion], ["Baileys", fetchLatestBaileysVersion]]) {
+    try {
+      const r = await buscar();
+      if (r?.isLatest && r.version) {
+        versaoWA = r.version;
+        E.log(`Versão do WhatsApp Web: ${r.version.join(".")} (via ${nome})`);
+        return versaoWA;
+      }
+    } catch {}
+  }
+  E.log("⚠️  Não consegui descobrir a versão atual do WhatsApp Web; usando a da biblioteca.");
+  return undefined;
+}
+let quedasSeguidas = 0;
 async function conectar() {
   const { state, saveCreds } = await useMultiFileAuthState(E.caminho("auth"));
-  const { version } = await fetchLatestBaileysVersion();
+  const version = await versaoWhatsApp(quedasSeguidas > 0 && quedasSeguidas % 3 === 0);
   sock = makeWASocket({
     version,
     auth: state,
@@ -599,6 +620,7 @@ async function conectar() {
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
+      quedasSeguidas = 0;
       E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
       agendador();
       if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); }
@@ -609,8 +631,15 @@ async function conectar() {
         E.log("Sessão encerrada no celular. Apague a pasta auth/ e rode de novo para escanear outro QR.");
         process.exit(1);
       }
+      quedasSeguidas++;
       E.log(`Conexão caiu (código ${codigo}). Reconectando...`);
-      setTimeout(conectar, 3000);
+      if (quedasSeguidas === 5) {
+        E.log(
+          "⚠️  O WhatsApp está recusando a conexão antes do QR code. Confira: internet ok? VPN ou bloqueador desligado?" +
+            " Se continuar, mande esta tela para o Claude.",
+        );
+      }
+      setTimeout(conectar, quedasSeguidas < 5 ? 3000 : Math.min(60_000, 5000 * quedasSeguidas));
     }
   });
 }
