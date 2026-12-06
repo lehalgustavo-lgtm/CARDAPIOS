@@ -163,7 +163,8 @@ Exemplos de COMO soa (não copie, escreva do zero):
 - **2 balões no máximo**, frases curtas e palavras simples. Nada de metáfora, enigma ou pergunta solta sem contexto ("como chega o pedido na cozinha?" sem antes dizer quem você é).
 - Diga claramente "cardápio digital" na primeira mensagem.
 - Termine SEMPRE com o pedido de permissão (pergunta de sim ou não).
-- Nunca na primeira mensagem: link (por segurança do número: link para quem não te conhece é o que mais faz o WhatsApp marcar como spam), preço, áudio, textão.
+- Nunca na primeira mensagem: preço, áudio, textão.
+- **Link na primeira mensagem:** o pedido de cada abordagem diz se pode ou não. Quando puder, o cardápio vai já no 2º balão (o deles, se já estiver pronto; senão um EXEMPLO do mesmo tipo de negócio, dito claramente como exemplo), sozinho com uma frase curta, e a mensagem termina com uma pergunta leve ("o que achou?"). Um link só. Quando não puder, termine pedindo permissão para mandar.
 
 **Demonstração própria x exemplo:**
 - Se o lead tem **link da demonstração deste negócio**, você já montou o cardápio deles: pode dizer isso.
@@ -182,6 +183,8 @@ Nunca "e aí, viu?". Sem resposta depois disso, encerre.
 ---
 
 ## 7. Conversa (depois que responderem)
+
+**Se o link já foi na primeira mensagem:** não mande de novo; agradeça a resposta, pergunte o que achou e, se for exemplo, ofereça montar o deles ("me manda o cardápio de vocês, foto ou link do iFood, que eu monto o de vocês").
 
 **Se respondeu à primeira mensagem (sim, pode mandar, o que é?):** apresente em 2 ou 3 balões curtos e claros:
 1. O que é, em uma frase: "é o cardápio de vocês no celular do cliente: ele aponta a câmera para o QR code da mesa, escolhe e o pedido chega no WhatsApp de vocês com o número da mesa".

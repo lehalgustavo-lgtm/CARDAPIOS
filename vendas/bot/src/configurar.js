@@ -88,6 +88,8 @@ base.limites.intervalo_min_seg = Math.max(240, base.limites.intervalo_min_seg ||
 // horário: todos os dias, 8h às 21h (troca a regra antiga de seg a sex em janelas curtas)
 if (JSON.stringify(base.limites.janelas) === "[[9.5,11.5],[14.5,17.5]]" || !base.limites.janelas) base.limites.janelas = exemplo.limites.janelas;
 if (JSON.stringify(base.limites.dias_semana) === "[1,2,3,4,5]") base.limites.dias_semana = exemplo.limites.dias_semana;
+// v3: o exemplo de cardápio vai já na primeira mensagem (pedido do dono do bot)
+if (!base.limites.migrado_link_v3) { base.limites.link_na_primeira_mensagem = true; base.limites.migrado_link_v3 = true; }
 base.busca = { ...exemplo.busca, ...(atual.busca || {}) };
 console.log(`
 O bot acha restaurantes pelo Brasil todo e aborda aos poucos, para proteger o número:

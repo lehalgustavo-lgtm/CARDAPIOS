@@ -136,12 +136,15 @@ function pedido(contato, tarefa, recentes = [], config = {}, abertura = null) {
 - Tom: ${sorteio(TOMS)}.
 - Comece com esta saudação: "${saudacao}". Para se apresentar, use algo como "${apresentacao}" (a empresa pode aparecer ou não).
 - Diga com todas as letras que você faz cardápio digital, na primeira frase ou logo depois.
-- Termine pedindo PERMISSÃO para apresentar/mostrar (pergunta de sim ou não), seguida de uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar e encurtar).
+${semLinkNaAbertura(config)
+  ? `- Termine pedindo PERMISSÃO para apresentar/mostrar (pergunta de sim ou não), seguida de uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar e encurtar).`
+  : `- JÁ MANDE O CARDÁPIO nesta mensagem: no 2º balão, ${lead.demo ? `diga que já deixou o cardápio DELES pronto e coloque o link ${lead.demo}` : `diga, em letras normais, que é um exemplo de cardápio de ${lead.nicho || "restaurante"} para eles verem como funciona (não diga que é o deles) e coloque o link ${lead.exemplo}`}, com "abre no celular e toca num prato". Um link só, copiado exatamente.
+- Termine com uma pergunta leve ("o que achou?" / "${lead.demo ? "ficou parecido com o de vocês?" : "quer que eu monte o de vocês?"}") e uma saída fácil curta parecida com: "${sorteio(SAIDAS)}".`}
 - Clareza acima de tudo: frases curtas, palavras simples, nada de metáfora, enigma ou pergunta solta sem antes dizer quem você é.
 - Não repita nenhuma frase das aberturas já usadas, nem o começo delas. Nada de "Me tira uma curiosidade" se já foi usado.
 - No máximo 2 balões, curtos. Nada de preço.
-${semLinkNaAbertura(config) ? "- NÃO coloque nenhum link nesta primeira mensagem (mensagem com link para quem não te conhece é marcada como spam). Termine perguntando se pode mandar o exemplo/demonstração." : "- Pode colocar o link da demonstração."}
-${lead.demo ? "- Você JÁ montou o cardápio digital deste negócio, com os pratos e preços reais deles (achados na internet). Use isso como gancho: diga que já deixou o cardápio deles pronto e pergunte se pode mandar para darem uma olhada (é de graça olhar). Se pedirem, diga que os preços vieram da internet e que você ajusta o que estiver diferente." : "- Este negócio ainda NÃO tem demonstração própria: não diga que montou o cardápio deles. Ofereça mostrar um exemplo e montar o deles, sem compromisso."}\n`
+${semLinkNaAbertura(config) ? "- NÃO coloque nenhum link nesta primeira mensagem (mensagem com link para quem não te conhece é marcada como spam). Termine perguntando se pode mandar o exemplo/demonstração." : "- O link vai SOZINHO no 2º balão com uma frase curta (nunca no 1º balão)."}
+${!semLinkNaAbertura(config) ? "" : lead.demo ? "- Você JÁ montou o cardápio digital deste negócio, com os pratos e preços reais deles (achados na internet). Use isso como gancho: diga que já deixou o cardápio deles pronto e pergunte se pode mandar para darem uma olhada (é de graça olhar). Se pedirem, diga que os preços vieram da internet e que você ajusta o que estiver diferente." : "- Este negócio ainda NÃO tem demonstração própria: não diga que montou o cardápio deles. Ofereça mostrar um exemplo e montar o deles, sem compromisso."}\n`
       : "";
   const outras = recentes.length
     ? `\n<aberturas_ja_usadas>\nPrimeiras mensagens já enviadas a OUTROS negócios. Não repita a estrutura, a ordem das ideias nem as frases:\n${recentes.map((r, i) => `${i + 1}. ${r}`).join("\n")}\n</aberturas_ja_usadas>\n`
@@ -368,10 +371,14 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
-    // quem ainda não respondeu: no máximo 2 balões e, por segurança do número, sem link
-    if (semLinkNaAbertura(config)) d.mensagens = d.mensagens.filter((m) => !/https?:\/\//i.test(m));
+    // quem ainda não respondeu: no máximo 2 balões; link só na primeira mensagem e só se a configuração permitir
+    const linkAgora = tarefa === "abordagem" && !semLinkNaAbertura(config) ? contato.lead.demo || contato.lead.exemplo : null;
+    if (!linkAgora) d.mensagens = d.mensagens.filter((m) => !/https?:\/\//i.test(m));
     d.mensagens = d.mensagens.slice(0, 2);
     if (!d.mensagens.length) throw new Error("a mensagem saiu só com link; tento de novo depois");
+    if (linkAgora && !d.mensagens.some((m) => m.includes(linkAgora))) {
+      d.mensagens = [d.mensagens[0], `${contato.lead.demo ? "Já deixei o de vocês pronto" : "Olha um exemplo"}, abre no celular e toca num prato: ${linkAgora}`];
+    }
   }
   if (tarefa === "abordagem" && abertura) d.abertura = abertura;
   return conferir(d, config, contato);
