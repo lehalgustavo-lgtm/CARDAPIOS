@@ -30,6 +30,8 @@ jobs:
       - run: npm ci
       - id: pages
         uses: actions/configure-pages@v5
+        with:
+          enablement: true  # liga o GitHub Pages sozinho, se ainda estiver desligado
       # o endereço do site (vai dentro dos QR codes) vem das configurações do Pages
       - run: node gerar.js
         env:
