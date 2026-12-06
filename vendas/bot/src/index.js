@@ -14,6 +14,7 @@ import { decidir, pareceOptout } from "./agente.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
+import * as CK from "./cakto.js";
 
 const config = E.carregarConfig();
 const L = config.limites;
@@ -22,6 +23,7 @@ const DONO = E.soDigitos(config.vendedor.whatsapp_dono);
 
 let sock = null;
 let agendadorRodando = false;
+let vigiaIniciada = false;
 const enviadasPeloBot = new Set(); // ids de mensagens que o próprio bot mandou
 const esperas = new Map(); // telefone -> timer (agrupa mensagens seguidas do cliente)
 const ocupados = new Set(); // telefones com resposta sendo gerada
@@ -78,9 +80,18 @@ async function executar(c, d) {
     for (const m of d.mensagens) E.registrar(c, "eu", m);
   }
   c.etapa = d.etapa;
+  const link = config.oferta?.link_pagamento;
+  if (link && d.mensagens.some((m) => m.includes(link))) c.link_enviado_em ??= new Date().toISOString();
   if (d.acao === "optout") E.marcarOptout(c.telefone);
   if (d.acao === "perdido") c.etapa = "perdido";
-  if (d.acao === "passar_para_humano" || d.etapa === "fechamento") {
+  if (d.etapa === "fechamento" && CK.caktoConfigurada(config) && c.link_enviado_em) {
+    // Link de pagamento enviado: o bot fica de olho na Cakto e ativa sozinho quando cair.
+    c.etapa = "aguardando_pagamento";
+    if (!c.avisado_fechamento) {
+      c.avisado_fechamento = true;
+      await avisarDono(`💳 ${c.lead.nome} recebeu o link de pagamento (wa.me/${E.soDigitos(c.jid)}). Assim que o pagamento aparecer na Cakto, eu ativo sozinho.`);
+    }
+  } else if (d.acao === "passar_para_humano" || d.etapa === "fechamento") {
     c.etapa = "humano";
     c.resumo_para_dono = d.resumo_para_dono;
     await avisarDono(
@@ -221,6 +232,8 @@ async function responder(tel) {
   try {
     if (c.etapa === "cliente") {
       await atenderCliente(c);
+    } else if (c.link_enviado_em && CK.caktoConfigurada(config) && CK.parecePagamento(ultimaDoCliente(c))) {
+      await clienteDizQuePagou(c);
     } else {
       const d = await decidir({ config, estrategia: E.carregarEstrategia(), contato: c, tarefa: "resposta" });
       await executar(c, d);
@@ -278,7 +291,11 @@ async function aoReceber({ messages, type }) {
 
     if (c.etapa === "optout") continue;
     if (c.etapa === "humano") {
-      continue; // você está cuidando; o bot fica quieto
+      // você está cuidando; o bot fica quieto, a não ser para conferir um pagamento
+      if (!(c.link_enviado_em && !c.cliente && CK.caktoConfigurada(config) && CK.parecePagamento(texto))) continue;
+      clearTimeout(esperas.get(tel));
+      esperas.set(tel, setTimeout(() => clienteDizQuePagou(c).catch((e) => E.log("Erro ao conferir pagamento:", e.message)), 5000));
+      continue;
     }
     if (c.etapa !== "cliente" && pareceOptout(texto)) {
       clearTimeout(esperas.get(tel));
@@ -427,7 +444,7 @@ async function comandoDoDono(texto) {
   // pago
   if (!config.github?.token) return responderDono("Falta conectar o GitHub (token) para eu editar os cardápios. Rode o instalador de novo.");
   if (!c && !slugDado) return responderDono(`Não achei o contato ${numero || "(sem número)"}. Mande: pago 19999999999 nome-do-cardapio`);
-  const slug = slugDado || (c.lead.demo ? new URL(c.lead.demo).pathname.split("/").filter(Boolean).pop() : null);
+  const slug = slugDado || slugDoLead(c);
   if (!slug) return responderDono(`${c.lead.nome} não tem link de demonstração na lista. Mande: pago ${numero} nome-do-cardapio`);
   let json;
   try {
@@ -440,6 +457,13 @@ async function comandoDoDono(texto) {
     c = E.criarContato({ nome: json.nome, telefone: tel, demo: GH.urlDoCardapio(config, slug) });
     c.jid = `${tel}@s.whatsapp.net`;
   }
+  await ativarCliente(c, slug, json);
+  return responderDono(`✅ ${c.lead.nome} agora é cliente. O bot vai confirmar WhatsApp e mesas, ativar o cardápio e cuidar das mudanças.\n${c.cliente.url}`);
+}
+
+const slugDoLead = (c) => (c.lead.demo ? new URL(c.lead.demo).pathname.split("/").filter(Boolean).pop() : null);
+
+async function ativarCliente(c, slug, json) {
   c.cliente = { slug, url: GH.urlDoCardapio(config, slug), desde: new Date().toISOString(), pendente: [], alteracoes: [] };
   c.etapa = "cliente";
   E.salvar();
@@ -455,7 +479,104 @@ async function comandoDoDono(texto) {
   }
   await falar(c, msgs);
   E.log(`[${c.lead.nome}] virou cliente (${slug})`);
-  return responderDono(`✅ ${c.lead.nome} agora é cliente. O bot vai confirmar WhatsApp e mesas, ativar o cardápio e cuidar das mudanças.\n${c.cliente.url}`);
+}
+
+// ---------- pagamentos (Cakto) ----------
+const aguardandoPagamento = () =>
+  Object.values(E.estadoAtual().contatos).filter((c) => c.link_enviado_em && !c.cliente && c.etapa !== "optout");
+
+let vigiando = false;
+// Confere os pedidos pagos e ativa quem pagou. Devolve os pedidos novos que não casaram com ninguém.
+async function conferirPagamentos() {
+  if (vigiando) return [];
+  vigiando = true;
+  try {
+    const est = E.estadoAtual();
+    est.cakto ??= { vistos: [] };
+    const pedidos = await CK.pedidosPagos(config);
+    if (!est.cakto.iniciado) {
+      // primeira vez: o que já estava pago antes do bot não conta
+      est.cakto.vistos = pedidos.map(CK.idDoPedido);
+      est.cakto.iniciado = true;
+      E.salvar();
+      return [];
+    }
+    const sobras = [];
+    for (const p of pedidos) {
+      const id = CK.idDoPedido(p);
+      if (est.cakto.vistos.includes(id)) continue;
+      const c = aguardandoPagamento().find((x) => CK.mesmoTelefone(p, x.telefone) || CK.mesmoTelefone(p, E.soDigitos(x.jid)));
+      if (!c) { sobras.push(p); continue; }
+      est.cakto.vistos.push(id);
+      E.salvar();
+      await pagamentoIdentificado(c, p);
+    }
+    return sobras;
+  } finally {
+    vigiando = false;
+  }
+}
+
+async function pagamentoIdentificado(c, p) {
+  E.log(`[${c.lead.nome}] pagamento identificado na Cakto: ${CK.descrever(p)}`);
+  const slug = slugDoLead(c);
+  c.pagamento = { em: new Date().toISOString(), pedido: CK.idDoPedido(p) };
+  let json = null;
+  try {
+    if (slug && config.github?.token) ({ json } = await GH.lerCardapio(config, slug));
+  } catch (e) {
+    E.log(`[${c.lead.nome}] não abri o cardápio ${slug}:`, e.message);
+  }
+  if (!json) {
+    c.etapa = "humano";
+    E.salvar();
+    await falar(c, ["Pagamento confirmado, muito obrigado! 🎉 Já vou preparar tudo e te chamo por aqui."]);
+    return avisarDono(`💰 ${c.lead.nome} pagou (${CK.descrever(p)}), mas não consegui abrir o cardápio dele${slug ? ` (${slug})` : ""} no GitHub. Ative à mão: pago ${E.soDigitos(c.jid)} nome-do-cardapio`);
+  }
+  await ativarCliente(c, slug, json);
+  await avisarDono(`💰 Pagamento identificado na Cakto: ${c.lead.nome}\n${CK.descrever(p)}\nO bot já está ativando o cardápio: ${c.cliente.url}`);
+}
+
+// O cliente escreveu "paguei" (ou mandou comprovante).
+async function clienteDizQuePagou(c) {
+  if (c.cliente) return;
+  let sobras = [];
+  try {
+    sobras = await conferirPagamentos();
+  } catch (e) {
+    E.log("Erro ao consultar a Cakto:", e.message);
+  }
+  if (c.cliente) return; // achou e ativou
+  if (!c.avisado_paguei) {
+    c.avisado_paguei = true;
+    c.etapa = c.etapa === "humano" ? "humano" : "aguardando_pagamento";
+    await falar(c, [
+      "Obrigado! 🙌 Assim que o pagamento aparecer aqui eu já ativo o cardápio de vocês e te aviso.",
+      "No cartão e no Pix costuma ser na hora; boleto pode levar até 2 dias úteis.",
+    ]);
+  }
+  const extra = sobras.length
+    ? `\nPedidos pagos novos sem telefone igual ao dele:\n• ${sobras.slice(0, 5).map(CK.descrever).join("\n• ")}\nSe um deles for dele, mande: pago ${E.soDigitos(c.jid)}`
+    : `\nAinda não achei pedido pago com o telefone dele. Eu sigo conferindo a cada 3 minutos. Se você confirmar por fora, mande: pago ${E.soDigitos(c.jid)}`;
+  await avisarDono(`🧾 ${c.lead.nome} disse que pagou: "${ultimaDoCliente(c).slice(0, 120)}"${extra}`);
+}
+
+async function vigiarPagamentos() {
+  if (!CK.caktoConfigurada(config)) return;
+  E.log("Conferindo pagamentos na Cakto a cada 3 minutos.");
+  let falhou = false;
+  while (true) {
+    try {
+      if (sock?.user && aguardandoPagamento().length) await conferirPagamentos();
+      else if (!E.estadoAtual().cakto?.iniciado && sock?.user) await conferirPagamentos();
+      falhou = false;
+    } catch (e) {
+      E.log("Erro ao consultar a Cakto:", e.message);
+      if (!falhou) await avisarDono(`⚠️ Não consegui consultar a Cakto: ${e.message}`);
+      falhou = true;
+    }
+    await dormir(3 * 60 * 1000);
+  }
 }
 
 // ---------- conexão ----------
@@ -480,6 +601,7 @@ async function conectar() {
     if (connection === "open") {
       E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
       agendador();
+      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); }
     }
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
