@@ -121,13 +121,13 @@ function mensagemPronta(config, contato, tarefa) {
 }
 
 // ---------- provedores ----------
-async function viaOllama(config, sis, ped) {
+async function viaOllama(config, sis, ped, Esquema = Decisao) {
   const ia = config.ia ?? {};
   const url = (ia.ollama_url || "http://127.0.0.1:11434") + "/api/chat";
   const corpo = {
     model: ia.modelo_ollama || "gemma3:4b",
     stream: false,
-    format: z.toJSONSchema(Decisao),
+    format: z.toJSONSchema(Esquema),
     options: { temperature: 0.6, num_ctx: 16384 },
     messages: [
       { role: "system", content: sis },
@@ -145,7 +145,7 @@ async function viaOllama(config, sis, ped) {
     if (!r.ok) throw new Error(`Ollama respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
     const dados = await r.json();
     try {
-      const ok = Decisao.safeParse(JSON.parse(dados.message?.content ?? ""));
+      const ok = Esquema.safeParse(JSON.parse(dados.message?.content ?? ""));
       if (ok.success) return ok.data;
       ultimoErro = ok.error.message;
     } catch (e) {
@@ -156,7 +156,7 @@ async function viaOllama(config, sis, ped) {
   throw new Error("a IA gratuita se confundiu nessa conversa");
 }
 
-async function viaClaude(config, sis, ped) {
+async function viaClaude(config, sis, ped, Esquema = Decisao) {
   const { default: Anthropic } = await import("@anthropic-ai/sdk");
   const { betaZodOutputFormat } = await import("@anthropic-ai/sdk/helpers/beta/zod");
   const client = new Anthropic(); // ANTHROPIC_API_KEY ou login do `ant auth login`
@@ -164,7 +164,7 @@ async function viaClaude(config, sis, ped) {
     model: config.ia?.modelo_claude || "claude-opus-5-5",
     max_tokens: 16000,
     thinking: { type: "adaptive" },
-    output_config: { effort: config.ia?.esforco || "medium", format: betaZodOutputFormat(Decisao) },
+    output_config: { effort: config.ia?.esforco || "medium", format: betaZodOutputFormat(Esquema) },
     betas: ["server-side-fallback-2026-07-01"],
     fallbacks: "default", // se o modelo recusar, a API tenta outro automaticamente
     system: [{ type: "text", text: sis, cache_control: { type: "ephemeral" } }],
@@ -177,26 +177,33 @@ async function viaClaude(config, sis, ped) {
   return resposta.parsed_output;
 }
 
+// Usado também pelo atendimento de clientes (atendimento.js), com outro esquema de resposta.
+export function perguntarIA(config, sis, ped, Esquema) {
+  return (config.ia?.provedor || "ollama") === "claude"
+    ? viaClaude(config, sis, ped, Esquema)
+    : viaOllama(config, sis, ped, Esquema);
+}
+
 // ---------- verificações depois da IA ----------
 // Links: só os conhecidos (pagamento, demonstração, portfólio, site do lead). A IA local às vezes inventa.
 const URL_RE = /https?:\/\/[^\s)>\]"']+/gi;
 const semPontoFinal = (u) => u.replace(/[.,;:!?]+$/, "");
 
-function linksPermitidos(config, lead) {
-  return [config.oferta?.link_pagamento, config.vendedor?.portfolio_url, lead.demo, lead.site]
-    .filter(Boolean)
-    .map((u) => semPontoFinal(String(u)).toLowerCase());
-}
+const linksPermitidos = (config, lead) => [config.oferta?.link_pagamento, config.vendedor?.portfolio_url, lead.demo, lead.site];
 
-function conferir(d, config, contato) {
-  const permitidos = linksPermitidos(config, contato.lead);
-  for (const m of d.mensagens) {
+export function conferirLinks(mensagens, permitidos) {
+  const ok = permitidos.filter(Boolean).map((u) => semPontoFinal(String(u)).toLowerCase());
+  for (const m of mensagens) {
     for (const u of m.match(URL_RE) || []) {
-      if (!permitidos.includes(semPontoFinal(u).toLowerCase())) {
+      if (!ok.includes(semPontoFinal(u).toLowerCase())) {
         throw new Error(`a IA escreveu um link desconhecido (${semPontoFinal(u)}); nada foi enviado`);
       }
     }
   }
+}
+
+function conferir(d, config, contato) {
+  conferirLinks(d.mensagens, linksPermitidos(config, contato.lead));
   // No fechamento, o link de pagamento sempre vai, exatamente como está na configuração.
   const link = config.oferta?.link_pagamento;
   if (link && d.etapa === "fechamento" && !d.mensagens.some((m) => m.includes(link))) {
@@ -218,7 +225,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
 
   const sis = sistema(config, estrategia);
   const ped = pedido(contato, tarefa, recentes);
-  const d = provedor === "claude" ? await viaClaude(config, sis, ped) : await viaOllama(config, sis, ped);
+  const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   return conferir(d, config, contato);
 }
