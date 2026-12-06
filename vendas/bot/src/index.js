@@ -11,12 +11,14 @@ import makeWASocket, {
 import qrcode from "qrcode-terminal";
 import pino from "pino";
 import fs from "node:fs";
+import { execFile } from "node:child_process";
 import * as E from "./estado.js";
 import { decidir, pareceOptout } from "./agente.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
 import * as CK from "./cakto.js";
+import { buscarLote, achadosHoje } from "./buscador.js";
 
 const config = E.carregarConfig();
 const L = config.limites;
@@ -43,9 +45,93 @@ function agora() {
   return { hora: Number(p.hour), dia };
 }
 
-function emHorarioComercial() {
-  const { hora, dia } = agora();
-  return L.dias_semana.includes(dia) && hora >= L.horario_inicio && hora < L.horario_fim;
+// ---------- ritmo e proteção do número contra banimento ----------
+// • aquecimento: começa com poucos contatos novos por dia e sobe aos poucos até a meta
+// • limite por hora e intervalos sorteados, espalhados pelo dia (nunca em rajada)
+// • só nas horas em que restaurante não está no corre, no fuso de cada cidade
+// • pausa sozinho se alguém reclamar e reduz o ritmo se pouca gente responder
+const R = {
+  meta: L.novos_contatos_por_dia ?? 50,
+  inicio: L.aquecimento?.inicio ?? 5,
+  porDia: L.aquecimento?.aumento_por_dia ?? 3,
+  porHora: L.max_por_hora ?? 6,
+  janelas: L.janelas ?? [[9.5, 11.5], [14.5, 17.5]],
+  dias: L.dias_semana ?? [1, 2, 3, 4, 5],
+  minimoSeg: Math.max(180, L.intervalo_min_seg ?? 240),
+  pausaDenunciaH: L.pausa_se_reclamarem_horas ?? 48,
+};
+
+function horaLocal(fuso) {
+  const p = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", { timeZone: fuso, hour: "numeric", minute: "numeric", hourCycle: "h23", weekday: "short" })
+      .formatToParts(new Date())
+      .map((x) => [x.type, x.value]),
+  );
+  return { hora: Number(p.hour) + Number(p.minute) / 60, dia: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].indexOf(p.weekday) };
+}
+
+const fusoDo = (lead) => lead?.fuso || FUSO;
+function naJanela(fuso) {
+  const { hora, dia } = horaLocal(fuso);
+  return R.dias.includes(dia) && R.janelas.some(([a, b]) => hora >= a && hora < b);
+}
+
+function limiteDeHoje() {
+  const est = E.estadoAtual();
+  const dias = est.inicio_envios ? Math.floor((Date.now() - new Date(est.inicio_envios).getTime()) / 86_400_000) : 0;
+  let cap = Math.min(R.meta, R.inicio + R.porDia * dias);
+  if (est.saude?.reduzido_ate && Date.now() < new Date(est.saude.reduzido_ate).getTime()) cap = Math.max(R.inicio, Math.floor(cap / 2));
+  return cap;
+}
+
+function registrarEnvio() {
+  const est = E.estadoAtual();
+  const dia = Date.now() - 86_400_000;
+  est.envios_recentes = [...(est.envios_recentes ?? []).filter((t) => t > dia), Date.now()];
+}
+const enviosUltimaHora = () => (E.estadoAtual().envios_recentes ?? []).filter((t) => t > Date.now() - 3_600_000).length;
+
+// Espera até o próximo contato novo: o que falta da janela de hoje dividido pelos envios que faltam, sorteado.
+function proximaEspera(faltam) {
+  const { hora } = horaLocal(FUSO);
+  const restanteH = R.janelas.reduce((s, [a, b]) => s + Math.max(0, b - Math.max(a, hora)), 0);
+  const base = faltam > 0 && restanteH > 0 ? (restanteH * 3600) / faltam : R.minimoSeg * 2;
+  let seg = Math.max(R.minimoSeg, base * aleatorio(0.6, 1.5));
+  if (Math.random() < 0.12) seg += aleatorio(12, 30) * 60; // de vez em quando, uma pausa maior, como gente
+  return seg * 1000;
+}
+
+const RECLAMACAO = /\b(spam|denunci\w*|bloque(ar|ei|ado|io)|quem (te |lhe )?(deu|passou) (o |meu |esse )?(n[uú]mero|contato)|como (voc[eê] )?conseguiu (o |meu |esse )?(n[uú]mero|contato)|n[aã]o autorizei|golpe|procon|lgpd)\b/i;
+
+async function conferirReclamacao(c, texto) {
+  if (!RECLAMACAO.test(texto)) return;
+  const saude = (E.estadoAtual().saude ??= {});
+  saude.pausado_ate = new Date(Date.now() + R.pausaDenunciaH * 3_600_000).toISOString();
+  saude.ultima_reclamacao = { quem: c.lead.nome, texto: texto.slice(0, 200), em: new Date().toISOString() };
+  E.salvar();
+  E.log(`⚠️  Reclamação de ${c.lead.nome}: envios novos pausados por ${R.pausaDenunciaH}h para proteger o número.`);
+  await avisarDono(
+    `⚠️ ${c.lead.nome} reclamou: "${texto.slice(0, 150)}"\nPara proteger o número, pausei os contatos novos por ${R.pausaDenunciaH}h. As conversas em andamento continuam.`,
+  );
+}
+
+// Poucas respostas = mensagens sendo ignoradas ou bloqueadas: reduz o ritmo por 3 dias.
+async function conferirTaxaDeResposta() {
+  const est = E.estadoAtual();
+  const saude = (est.saude ??= {});
+  if (saude.reduzido_ate && Date.now() < new Date(saude.reduzido_ate).getTime()) return;
+  const agoraMs = Date.now();
+  const janela = Object.values(est.contatos).filter((c) => {
+    const t = c.historico[0]?.de === "eu" ? new Date(c.historico[0].em).getTime() : 0;
+    return t && agoraMs - t > 2 * 86_400_000 && agoraMs - t < 9 * 86_400_000;
+  });
+  if (janela.length < 30) return;
+  const taxa = janela.filter((c) => c.ultima_resposta).length / janela.length;
+  if (taxa >= 0.08) return;
+  saude.reduzido_ate = new Date(agoraMs + 3 * 86_400_000).toISOString();
+  E.salvar();
+  E.log(`⚠️  Só ${Math.round(taxa * 100)}% responderam: ritmo reduzido pela metade por 3 dias.`);
+  await avisarDono(`⚠️ Só ${Math.round(taxa * 100)}% dos últimos ${janela.length} restaurantes responderam. Reduzi o ritmo pela metade por 3 dias para proteger o número.`);
 }
 
 // Acha o contato por telefone ou pelo JID que o WhatsApp devolveu (números antigos sem o 9).
@@ -136,7 +222,7 @@ function aberturasRecentes(exceto) {
   return Object.values(E.estadoAtual().contatos)
     .filter((c) => c.telefone !== exceto && c.historico[0]?.de === "eu")
     .sort((a, b) => b.historico[0].em.localeCompare(a.historico[0].em))
-    .slice(0, 5)
+    .slice(0, 8)
     .map((c) => {
       const fim = c.historico.findIndex((m) => m.de !== "eu");
       return c.historico.slice(0, fim === -1 ? undefined : fim).map((m) => m.texto).join(" ").slice(0, 400);
@@ -144,22 +230,28 @@ function aberturasRecentes(exceto) {
 }
 
 async function passoDoAgendador() {
-  if (!emHorarioComercial()) return 5 * 60 * 1000;
+  const est = E.estadoAtual();
+  if (est.saude?.pausado_ate && Date.now() < new Date(est.saude.pausado_ate).getTime()) return 30 * 60 * 1000;
   const estrategia = E.carregarEstrategia(); // relê a cada envio: edições valem na hora
   encerrarSemResposta();
+  await conferirTaxaDeResposta();
+  if (enviosUltimaHora() >= R.porHora) return aleatorio(8, 15) * 60 * 1000;
 
   const fu = followupPendente();
-  if (fu) {
+  if (fu && naJanela(fusoDo(fu.lead))) {
     const d = await decidir({ config, estrategia, contato: fu, tarefa: "followup" });
     fu.followups += 1;
     await executar(fu, d);
-    return aleatorio(L.intervalo_min_seg, L.intervalo_max_seg) * 1000;
+    registrarEnvio();
+    E.salvar();
+    return proximaEspera(Math.max(1, limiteDeHoje() - E.enviosHoje(FUSO)));
   }
 
-  if (E.enviosHoje(FUSO) >= L.novos_contatos_por_dia) return 15 * 60 * 1000;
+  const cap = limiteDeHoje();
+  if (E.enviosHoje(FUSO) >= cap) return 30 * 60 * 1000;
 
-  const [lead] = E.proximosLeads();
-  if (!lead) return 15 * 60 * 1000;
+  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)));
+  if (!lead) return 10 * 60 * 1000;
 
   const tel = E.soDigitos(lead.telefone);
   const c = E.criarContato(lead);
@@ -168,7 +260,7 @@ async function passoDoAgendador() {
     c.etapa = "sem_whatsapp";
     E.salvar();
     E.log(`[${lead.nome}] ${tel} não tem WhatsApp: pulado`);
-    return 5000;
+    return aleatorio(60, 150) * 1000; // consultas em sequência também chamam atenção
   }
   c.jid = resultado.jid;
   let d;
@@ -179,8 +271,37 @@ async function passoDoAgendador() {
     throw e;
   }
   E.contarEnvioNovo(FUSO);
+  est.inicio_envios ??= new Date().toISOString();
   await executar(c, { ...d, etapa: "abordado", acao: "nenhuma" });
-  return aleatorio(L.intervalo_min_seg, L.intervalo_max_seg) * 1000;
+  registrarEnvio();
+  E.salvar();
+  E.log(`Hoje: ${E.enviosHoje(FUSO)}/${cap} contatos novos (aquecimento até ${R.meta}/dia).`);
+  return proximaEspera(cap - E.enviosHoje(FUSO));
+}
+
+// ---------- busca automática de leads ----------
+async function vigiarBusca() {
+  if ((config.ia?.provedor || "assinatura") !== "assinatura" || config.busca?.ativa === false) {
+    E.log("Busca automática de leads desligada (precisa do Claude da assinatura).");
+    return;
+  }
+  const meta = config.busca?.leads_por_dia ?? 50;
+  const maxBuscas = config.busca?.max_buscas_por_dia ?? 25;
+  E.log(`Busca automática: até ${meta} leads novos por dia, pelo Brasil todo.`);
+  while (true) {
+    let espera = 20 * 60 * 1000;
+    try {
+      const hoje = achadosHoje(FUSO);
+      if (hoje.leads < meta && hoje.buscas < maxBuscas && E.proximosLeads().length < 400) {
+        await buscarLote(config, 10);
+        espera = aleatorio(2, 5) * 60 * 1000;
+      }
+    } catch (e) {
+      E.log("Erro na busca de leads:", e.message);
+      espera = 30 * 60 * 1000;
+    }
+    await dormir(espera);
+  }
 }
 
 async function agendador() {
@@ -290,6 +411,9 @@ async function aoReceber({ messages, type }) {
     E.registrar(c, "cliente", texto);
     E.salvar();
     E.log(`[${c.lead.nome}] cliente: ${texto.slice(0, 80)}`);
+    // marca como lida depois de alguns segundos, como uma pessoa faria
+    setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(3000, 25000));
+    if (c.etapa !== "cliente") await conferirReclamacao(c, texto);
 
     if (c.etapa === "optout") continue;
     if (c.etapa === "humano") {
@@ -641,13 +765,25 @@ async function conectar() {
       fs.writeFileSync(ARQ_IDENT, String(identAtual));
       E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
       agendador();
-      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); }
+      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); }
     }
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
-      if (codigo === DisconnectReason.loggedOut) {
-        E.log("Sessão encerrada no celular. Apague a pasta auth/ e rode de novo para escanear outro QR.");
-        process.exit(1);
+      if (codigo === DisconnectReason.loggedOut || codigo === 403) {
+        const registrado = estadoAuth?.creds?.registered || estadoAuth?.creds?.me;
+        const aviso = codigo === 403
+          ? "O WhatsApp BLOQUEOU este número (código 403). O bot parou de enviar."
+          : "O WhatsApp desconectou o bot (sessão encerrada no celular ou número banido).";
+        E.log(`🚫 ${aviso}`);
+        E.log("   Abra o WhatsApp no celular: se aparecer aviso de banimento, peça revisão pelo próprio app.");
+        E.log("   Se foi só desconectado, apague a pasta bot/auth e rode o Iniciar de novo para escanear o QR.");
+        fs.writeFileSync(E.caminho("data", "ALERTA.txt"), `${new Date().toISOString()} ${aviso}\n`);
+        // aviso na tela do Mac (o WhatsApp do número pode estar bloqueado)
+        execFile("osascript", ["-e", `display notification "${aviso}" with title "Mesa Digital" sound name "Basso"`], () => {});
+        if (registrado) process.exit(1);
+        fs.rmSync(E.caminho("auth"), { recursive: true, force: true });
+        setTimeout(conectar, 5000);
+        return;
       }
       quedasSeguidas++;
       const erro = lastDisconnect?.error;

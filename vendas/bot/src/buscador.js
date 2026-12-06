@@ -1,0 +1,209 @@
+// Acha restaurantes pelo Brasil todo, sozinho: o Claude da sua assinatura pesquisa na web
+// (Claude Code com busca) e devolve nome, celular/WhatsApp comercial, cidade e um detalhe real.
+// Os achados vão para data/leads-auto.csv; o bot lê esse arquivo junto com o leads.csv.
+import fs from "node:fs";
+import { z } from "zod";
+import { parse } from "csv-parse/sync";
+import * as E from "./estado.js";
+import { rodarClaude } from "./agente.js";
+
+// [cidade, UF, fuso]. Capitais e cidades grandes e médias de todas as regiões.
+const SP = "America/Sao_Paulo";
+export const CIDADES = [
+  ["São Paulo", "SP", SP], ["Campinas", "SP", SP], ["Ribeirão Preto", "SP", SP], ["Sorocaba", "SP", SP],
+  ["São José dos Campos", "SP", SP], ["Santos", "SP", SP], ["Jundiaí", "SP", SP], ["Piracicaba", "SP", SP],
+  ["Bauru", "SP", SP], ["São José do Rio Preto", "SP", SP], ["Guarulhos", "SP", SP], ["Santo André", "SP", SP],
+  ["Osasco", "SP", SP], ["Limeira", "SP", SP], ["Americana", "SP", SP], ["Araraquara", "SP", SP],
+  ["São Carlos", "SP", SP], ["Taubaté", "SP", SP], ["Presidente Prudente", "SP", SP], ["Marília", "SP", SP],
+  ["Indaiatuba", "SP", SP], ["Franca", "SP", SP], ["Rio de Janeiro", "RJ", SP], ["Niterói", "RJ", SP],
+  ["Petrópolis", "RJ", SP], ["Volta Redonda", "RJ", SP], ["Campos dos Goytacazes", "RJ", SP], ["Macaé", "RJ", SP],
+  ["Belo Horizonte", "MG", SP], ["Uberlândia", "MG", SP], ["Juiz de Fora", "MG", SP], ["Contagem", "MG", SP],
+  ["Montes Claros", "MG", SP], ["Uberaba", "MG", SP], ["Poços de Caldas", "MG", SP], ["Divinópolis", "MG", SP],
+  ["Ipatinga", "MG", SP], ["Varginha", "MG", SP], ["Vitória", "ES", SP], ["Vila Velha", "ES", SP],
+  ["Serra", "ES", SP], ["Curitiba", "PR", SP], ["Londrina", "PR", SP], ["Maringá", "PR", SP],
+  ["Ponta Grossa", "PR", SP], ["Cascavel", "PR", SP], ["Foz do Iguaçu", "PR", SP], ["Florianópolis", "SC", SP],
+  ["Joinville", "SC", SP], ["Blumenau", "SC", SP], ["Balneário Camboriú", "SC", SP], ["Chapecó", "SC", SP],
+  ["Itajaí", "SC", SP], ["Criciúma", "SC", SP], ["Porto Alegre", "RS", SP], ["Caxias do Sul", "RS", SP],
+  ["Pelotas", "RS", SP], ["Santa Maria", "RS", SP], ["Passo Fundo", "RS", SP], ["Novo Hamburgo", "RS", SP],
+  ["Goiânia", "GO", SP], ["Anápolis", "GO", SP], ["Aparecida de Goiânia", "GO", SP], ["Rio Verde", "GO", SP],
+  ["Brasília", "DF", SP], ["Campo Grande", "MS", "America/Campo_Grande"], ["Dourados", "MS", "America/Campo_Grande"],
+  ["Cuiabá", "MT", "America/Cuiaba"], ["Rondonópolis", "MT", "America/Cuiaba"], ["Sinop", "MT", "America/Cuiaba"],
+  ["Salvador", "BA", "America/Bahia"], ["Feira de Santana", "BA", "America/Bahia"], ["Vitória da Conquista", "BA", "America/Bahia"],
+  ["Ilhéus", "BA", "America/Bahia"], ["Recife", "PE", "America/Recife"], ["Olinda", "PE", "America/Recife"],
+  ["Caruaru", "PE", "America/Recife"], ["Petrolina", "PE", "America/Recife"], ["Fortaleza", "CE", "America/Fortaleza"],
+  ["Juazeiro do Norte", "CE", "America/Fortaleza"], ["Sobral", "CE", "America/Fortaleza"], ["Natal", "RN", "America/Fortaleza"],
+  ["Mossoró", "RN", "America/Fortaleza"], ["João Pessoa", "PB", "America/Fortaleza"], ["Campina Grande", "PB", "America/Fortaleza"],
+  ["Maceió", "AL", "America/Maceio"], ["Aracaju", "SE", "America/Maceio"], ["Teresina", "PI", "America/Fortaleza"],
+  ["São Luís", "MA", "America/Fortaleza"], ["Imperatriz", "MA", "America/Fortaleza"], ["Belém", "PA", "America/Belem"],
+  ["Santarém", "PA", "America/Santarem"], ["Marabá", "PA", "America/Belem"], ["Palmas", "TO", "America/Araguaina"],
+  ["Manaus", "AM", "America/Manaus"], ["Porto Velho", "RO", "America/Porto_Velho"], ["Rio Branco", "AC", "America/Rio_Branco"],
+  ["Macapá", "AP", "America/Belem"], ["Boa Vista", "RR", "America/Boa_Vista"],
+];
+
+// tipo de negócio -> cardápio de exemplo do mesmo tipo (publicado no site, com faixa de demonstração)
+export const NICHOS = {
+  pizzaria: "exemplo-pizzaria",
+  hamburgueria: "exemplo-hamburgueria",
+  "bar e boteco": "exemplo-boteco",
+  restaurante: "exemplo-cantina",
+  "restaurante japonês": "exemplo-japones",
+  cafeteria: "exemplo-cafeteria",
+  "açaí e sorveteria": "exemplo-acai",
+  churrascaria: "exemplo-churrascaria",
+  lanchonete: "exemplo-lanchonete",
+  "cervejaria e pub": "exemplo-boteco",
+};
+
+const ARQ_AUTO = E.caminho("data", "leads-auto.csv");
+const ARQ_BUSCA = E.caminho("data", "busca.json");
+export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso"];
+
+const Achados = z.object({
+  leads: z.array(
+    z.object({
+      nome: z.string(),
+      telefone: z.string().describe("Celular/WhatsApp comercial com DDD, como aparece na fonte."),
+      bairro: z.string().optional(),
+      instagram: z.string().optional(),
+      site: z.string().optional(),
+      gancho: z.string().describe("Um detalhe real e curto (até 15 palavras) para citar na mensagem."),
+      fonte: z.string().describe("Link onde o telefone aparece."),
+    }),
+  ),
+});
+
+function estadoBusca() {
+  return fs.existsSync(ARQ_BUSCA) ? JSON.parse(fs.readFileSync(ARQ_BUSCA, "utf8")) : { feitos: {}, por_dia: {} };
+}
+const salvarBusca = (b) => fs.writeFileSync(ARQ_BUSCA, JSON.stringify(b, null, 2));
+
+export function achadosHoje(fuso) {
+  return estadoBusca().por_dia[E.hojeChave(fuso)] ?? { buscas: 0, leads: 0 };
+}
+
+// Celular brasileiro: 55 + DDD + 9 + 8 dígitos. Fixo não tem WhatsApp na maioria das vezes: fica de fora.
+export function celular(t) {
+  let d = String(t ?? "").replace(/\D/g, "");
+  if (d.startsWith("0")) d = d.replace(/^0+/, "");
+  if (d.length === 10 || d.length === 11) d = "55" + d;
+  if (d.length === 12 && /^55\d\d[6-9]/.test(d)) d = d.slice(0, 4) + "9" + d.slice(4); // celular antigo sem o 9
+  return /^55[1-9]\d9\d{8}$/.test(d) ? d : null;
+}
+
+const aspas = (v) => {
+  const s = String(v ?? "").replace(/[\r\n]+/g, " ").trim();
+  return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+
+function telefonesConhecidos() {
+  const tels = new Set(Object.keys(E.estadoAtual().contatos));
+  for (const arq of [E.caminho("data", "leads.csv"), ARQ_AUTO]) {
+    if (!fs.existsSync(arq)) continue;
+    for (const l of parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true })) {
+      tels.add(E.soDigitos(l.telefone));
+    }
+  }
+  for (const t of E.optouts()) tels.add(t);
+  return tels;
+}
+
+// Próxima combinação cidade + tipo de negócio, girando pelo Brasil (não repete a mesma em 60 dias).
+function proximaBusca(b, config) {
+  const cidades = config.busca?.cidades?.length
+    ? CIDADES.filter(([c]) => config.busca.cidades.some((x) => x.toLowerCase() === c.toLowerCase()))
+    : CIDADES;
+  const nichos = config.busca?.nichos?.length ? Object.keys(NICHOS).filter((n) => config.busca.nichos.includes(n)) : Object.keys(NICHOS);
+  const limite = Date.now() - 60 * 24 * 3600 * 1000;
+  const opcoes = [];
+  for (const cidade of cidades) {
+    for (const nicho of nichos) {
+      const k = `${cidade[0]}|${nicho}`;
+      if (!b.feitos[k] || new Date(b.feitos[k]).getTime() < limite) opcoes.push({ cidade, nicho, k });
+    }
+  }
+  if (!opcoes.length) return null;
+  // espalha: cidade menos usada recentemente primeiro, com um pouco de sorte
+  const usoCidade = {};
+  for (const k of Object.keys(b.feitos)) usoCidade[k.split("|")[0]] = (usoCidade[k.split("|")[0]] ?? 0) + 1;
+  opcoes.sort((x, y) => (usoCidade[x.cidade[0]] ?? 0) - (usoCidade[y.cidade[0]] ?? 0) || Math.random() - 0.5);
+  const menorUso = usoCidade[opcoes[0].cidade[0]] ?? 0;
+  const empatadas = opcoes.filter((o) => (usoCidade[o.cidade[0]] ?? 0) === menorUso);
+  return empatadas[Math.floor(Math.random() * empatadas.length)];
+}
+
+// Faz uma busca (uma cidade + um tipo de negócio) e grava os leads novos. Devolve quantos entraram.
+export async function buscarLote(config, quantos = 10) {
+  const b = estadoBusca();
+  const alvo = proximaBusca(b, config);
+  if (!alvo) {
+    E.log("Busca: todas as cidades e tipos de negócio foram pesquisados nos últimos 60 dias.");
+    return 0;
+  }
+  const [cidade, uf, fuso] = alvo.cidade;
+  const pedido = `Ache até ${quantos} estabelecimentos do tipo "${alvo.nicho}" em ${cidade} (${uf}) que tenham salão com mesas e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
+
+Procure no Google, Instagram, Facebook, sites próprios, guias locais e apps de delivery. Para cada um:
+- telefone exatamente como aparece na fonte (só celular com DDD, que começa com 9 depois do DDD)
+- fonte: o link onde esse telefone aparece
+- gancho: um detalhe REAL e curto que dê para elogiar numa mensagem (nota no Google, prato famoso, tempo de casa, ambiente). Nada inventado.
+
+Deixe de fora: redes e franquias grandes, quem já tem cardápio digital com pedido online próprio (Goomer, Anota AI, menu próprio com pedido), lugares fechados definitivamente, e qualquer um em que você não tenha certeza do número. Prefira qualidade a quantidade.`;
+  const args = [
+    "-p",
+    "--output-format", "json",
+    "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Achados))),
+    "--system-prompt", "Você é um pesquisador de mercado. Busca dados comerciais públicos de restaurantes na web com precisão e nunca inventa contatos.",
+    "--model", config.busca?.modelo || "sonnet",
+    "--tools", "WebSearch,WebFetch",
+    "--allowedTools", "WebSearch,WebFetch",
+    "--no-session-persistence",
+    "--setting-sources", "",
+    "--strict-mcp-config",
+  ];
+  E.log(`Busca: procurando ${alvo.nicho} em ${cidade}/${uf}...`);
+  const { saida } = await rodarClaude(args, pedido, 15 * 60_000);
+  let j;
+  try {
+    j = JSON.parse(saida);
+  } catch {
+    throw new Error("a busca de leads não devolveu uma resposta válida");
+  }
+  if (j.is_error) throw new Error(`a busca de leads falhou: ${String(j.result || j.subtype).slice(0, 200)}`);
+  const ok = Achados.safeParse(j.structured_output);
+  if (!ok.success) throw new Error("a busca de leads devolveu dados fora do formato");
+
+  const conhecidos = telefonesConhecidos();
+  const exemplo = `${String(config.github?.site || "").replace(/\/$/, "")}/${NICHOS[alvo.nicho]}/`;
+  const novas = [];
+  for (const l of ok.data.leads) {
+    const tel = celular(l.telefone);
+    if (!tel || conhecidos.has(tel) || !l.nome?.trim()) continue;
+    conhecidos.add(tel);
+    const linha = {
+      nome: l.nome.trim(),
+      telefone: tel,
+      cidade: `${cidade}/${uf}${l.bairro && !/n[aã]o (encontrad|confirmad)/i.test(l.bairro) ? ` (${l.bairro})` : ""}`,
+      nicho: alvo.nicho,
+      tem_site: l.site ? "sim" : "nao",
+      site: l.site || "",
+      instagram: l.instagram && !/n[aã]o encontrad/i.test(l.instagram) ? l.instagram : "",
+      gancho: l.gancho,
+      fonte: l.fonte,
+      mensagem: "",
+      followup: "",
+      demo: "",
+      exemplo,
+      fuso,
+    };
+    novas.push(COLUNAS.map((c) => aspas(linha[c])).join(","));
+  }
+  if (!fs.existsSync(ARQ_AUTO)) fs.writeFileSync(ARQ_AUTO, COLUNAS.join(",") + "\n");
+  if (novas.length) fs.appendFileSync(ARQ_AUTO, novas.join("\n") + "\n");
+
+  b.feitos[alvo.k] = new Date().toISOString();
+  const dia = E.hojeChave(config.fuso_horario || SP);
+  b.por_dia[dia] = { buscas: (b.por_dia[dia]?.buscas ?? 0) + 1, leads: (b.por_dia[dia]?.leads ?? 0) + novas.length };
+  salvarBusca(b);
+  E.log(`Busca: ${novas.length} lead(s) novo(s) de ${alvo.nicho} em ${cidade}/${uf} (de ${ok.data.leads.length} achados).`);
+  return novas.length;
+}

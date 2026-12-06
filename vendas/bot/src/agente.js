@@ -61,17 +61,62 @@ function transcricao(c) {
     .join("\n");
 }
 
+// Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
+const ESTRUTURAS = [
+  "elogio sincero do gancho + quem você é em meia frase + pergunta se pode mostrar uma ideia para o salão deles",
+  "pergunta curta sobre o movimento do salão nos horários cheios + quem você é + oferta de mostrar como funciona",
+  "a cena do horário cheio do tipo de negócio deles + quem você é + pergunta se pode mandar um exemplo",
+  "direto: quem você é e o que faz em uma frase + por que pensou nessa casa (gancho) + pergunta de sim ou não",
+  "comentário sobre algo específico da casa (gancho) + uma pergunta curiosa sobre como eles recebem os pedidos na mesa",
+  "apresentação bem informal, como alguém da região + gancho + convite leve para ver um exemplo",
+];
+const SAUDACOES = ["{periodo}!", "Oi, {periodo}!", "Olá, pessoal da {empresa}!", "Oi, tudo certo por aí?", "E aí, tudo bem?", "Olá! Tudo bem?", "Oi, pessoal!", "{periodo}, tudo bem?", "Opa, tudo bom?"];
+const APRESENTACOES = [
+  "meu nome é {nome}", "sou o {nome}", "aqui é o {nome}", "{nome} falando", "sou o {nome}, da {marca}", "me chamo {nome}",
+];
+const SAIDAS = [
+  "Se não fizer sentido, é só falar que eu não insisto.",
+  "Se não for pra vocês, sem problema, é só me avisar.",
+  "Se não tiver interesse, tranquilo, não volto a chamar.",
+  "Qualquer coisa, se preferir que eu não mande mais, é só dizer.",
+  "Sem compromisso nenhum, e se não quiser, é só falar.",
+  "Se agora não for a hora, tudo bem também.",
+];
+const TOMS = ["simpático e leve", "direto e objetivo", "caloroso, de quem é da região", "curioso, fazendo uma pergunta boa"];
+const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
+const semLinkNaAbertura = (config) => config.limites?.link_na_primeira_mensagem !== true;
+
 const TAREFAS = {
   abordagem:
-    "Escreva a PRIMEIRA mensagem para este negócio, seguindo a seção de primeira mensagem do roteiro e o ângulo do tipo de negócio dele. Use o gancho e o link da demonstração, se houver. Etapa resultante: abordado.",
+    "Escreva a PRIMEIRA mensagem para este negócio, seguindo a seção de primeira mensagem do roteiro e o ângulo do tipo de negócio dele. Use o gancho. Etapa resultante: abordado.",
   followup:
-    "O cliente não respondeu à abordagem. Escreva o follow-up, seguindo a seção de follow-up do roteiro e o ângulo do tipo de negócio dele. Traga algo novo (não repita a primeira mensagem). Etapa resultante: abordado.",
+    "O cliente não respondeu à abordagem. Escreva o follow-up, seguindo a seção de follow-up do roteiro e o ângulo do tipo de negócio dele. Traga algo novo (não repita a primeira mensagem). Uma ou duas frases, sem link. Etapa resultante: abordado.",
   resposta:
     "O cliente respondeu. Escreva a próxima resposta, avançando no funil conforme o roteiro.",
 };
 
-function pedido(contato, tarefa, recentes = []) {
+function periodoDoDia(fuso) {
+  const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: fuso || "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(new Date()));
+  return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
+}
+
+function pedido(contato, tarefa, recentes = [], config = {}) {
   const lead = contato.lead;
+  const nomeVend = config.vendedor?.nome || "";
+  const saudacao = sorteio(SAUDACOES).replace("{periodo}", periodoDoDia(lead.fuso || config.fuso_horario)).replace("{empresa}", lead.nome);
+  const apresentacao = sorteio(APRESENTACOES).replace("{nome}", nomeVend).replace("{marca}", config.vendedor?.empresa || "");
+  const regrasAbertura =
+    tarefa === "abordagem"
+      ? `\nComo escrever esta primeira mensagem:
+- Estrutura: ${sorteio(ESTRUTURAS)}.
+- Tom: ${sorteio(TOMS)}.
+- Comece com esta saudação: "${saudacao}". Para se apresentar, use algo como "${apresentacao}" (a empresa pode aparecer ou não).
+- Termine com uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar).
+- Não repita nenhuma frase das aberturas já usadas, nem o começo delas. Nada de "Me tira uma curiosidade" se já foi usado.
+- No máximo 2 balões, curtos. Nada de preço.
+${semLinkNaAbertura(config) ? "- NÃO coloque nenhum link nesta primeira mensagem (mensagem com link para quem não te conhece é marcada como spam). Termine perguntando se pode mandar o exemplo/demonstração." : "- Pode colocar o link da demonstração."}
+${lead.demo ? "" : "- Este negócio ainda NÃO tem demonstração própria: não diga que montou o cardápio deles. Ofereça mostrar um exemplo e montar o deles, sem compromisso."}\n`
+      : "";
   const outras = recentes.length
     ? `\n<aberturas_ja_usadas>\nPrimeiras mensagens já enviadas a OUTROS negócios. Não repita a estrutura, a ordem das ideias nem as frases:\n${recentes.map((r, i) => `${i + 1}. ${r}`).join("\n")}\n</aberturas_ja_usadas>\n`
     : "";
@@ -79,11 +124,11 @@ function pedido(contato, tarefa, recentes = []) {
 Empresa: ${lead.nome}
 Tipo de negócio: ${lead.nicho}
 Cidade: ${lead.cidade}
-${lead.demo ? `Link da demonstração deste negócio: ${lead.demo}\n` : ""}Tem site: ${lead.tem_site || "-"}${lead.site ? ` (${lead.site})` : ""}
+${lead.demo ? `Link da demonstração deste negócio: ${lead.demo}\n` : ""}${!lead.demo && lead.exemplo ? `Cardápio de EXEMPLO do mesmo tipo de negócio (não é o deles; serve para mostrar como funciona): ${lead.exemplo}\nSe o cliente quiser o dele, peça o cardápio (link, foto ou PDF) e passe para humano para montar.\n` : ""}Tem site: ${lead.tem_site || "-"}${lead.site ? ` (${lead.site})` : ""}
 Instagram: ${lead.instagram || "-"}
 Gancho (detalhe real para personalizar): ${lead.gancho || "-"}
 </lead>
-${tarefa === "abordagem" ? outras : ""}
+${tarefa === "abordagem" ? outras + regrasAbertura : ""}
 Etapa atual: ${contato.etapa}
 Follow-ups já enviados: ${contato.followups}
 
@@ -182,7 +227,7 @@ async function viaClaude(config, sis, ped, Esquema = Decisao) {
 }
 
 // Claude Code (comando "claude") logado com a sua conta: usa o seu plano do claude.ai.
-function rodarClaude(args, entrada) {
+export function rodarClaude(args, entrada, limiteMs = 240_000) {
   const env = { ...process.env };
   delete env.ANTHROPIC_API_KEY; // garante que usa a assinatura, não a API paga
   env.PATH = [path.join(os.homedir(), ".local", "bin"), path.join(os.homedir(), ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin", env.PATH].join(":");
@@ -190,7 +235,7 @@ function rodarClaude(args, entrada) {
     const filho = execFile(
       "claude",
       args,
-      { env, cwd: os.tmpdir(), timeout: 240_000, maxBuffer: 20 * 1024 * 1024 },
+      { env, cwd: os.tmpdir(), timeout: limiteMs, maxBuffer: 20 * 1024 * 1024 },
       (erro, saida, erros) => {
         if (erro && erro.code === "ENOENT") return reject(new Error("o Claude Code não está instalado neste Mac (rode o Instalar de novo)"));
         if (erro && erro.killed) return reject(new Error("o Claude demorou demais para responder"));
@@ -258,7 +303,7 @@ export function perguntarIA(config, sis, ped, Esquema) {
 const URL_RE = /https?:\/\/[^\s)>\]"']+/gi;
 const semPontoFinal = (u) => u.replace(/[.,;:!?]+$/, "");
 
-const linksPermitidos = (config, lead) => [config.oferta?.link_pagamento, config.vendedor?.portfolio_url, lead.demo, lead.site];
+const linksPermitidos = (config, lead) => [config.oferta?.link_pagamento, config.vendedor?.portfolio_url, lead.demo, lead.exemplo, lead.site];
 
 export function conferirLinks(mensagens, permitidos) {
   const ok = permitidos.filter(Boolean).map((u) => semPontoFinal(String(u)).toLowerCase());
@@ -293,9 +338,15 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   }
 
   const sis = sistema(config, estrategia);
-  const ped = pedido(contato, tarefa, recentes);
+  const ped = pedido(contato, tarefa, recentes, config);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
+  if (tarefa === "abordagem" || tarefa === "followup") {
+    // quem ainda não respondeu: no máximo 2 balões e, por segurança do número, sem link
+    if (semLinkNaAbertura(config)) d.mensagens = d.mensagens.filter((m) => !/https?:\/\//i.test(m));
+    d.mensagens = d.mensagens.slice(0, 2);
+    if (!d.mensagens.length) throw new Error("a mensagem saiu só com link; tento de novo depois");
+  }
   return conferir(d, config, contato);
 }
 
