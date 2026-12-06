@@ -161,11 +161,11 @@ function beta(a, b) {
   const x = gama(a), y = gama(b);
   return x / (x + y);
 }
-export function escolherAbertura(contatos, total) {
+export function escolherAbertura(contatos, total, versao = 1) {
   const st = Array.from({ length: total }, () => ({ env: 0, resp: 0 }));
   for (const c of contatos) {
     const i = c.abertura?.estrutura;
-    if (!Number.isInteger(i) || !st[i] || !c.ultimo_envio) continue;
+    if (!Number.isInteger(i) || !st[i] || !c.ultimo_envio || (c.abertura.v ?? 1) !== versao) continue;
     // só conta quem teve 2 dias para responder
     if (!c.ultima_resposta && Date.now() - new Date(c.historico?.[0]?.em || c.ultimo_envio).getTime() < 2 * 86_400_000) continue;
     st[i].env++;

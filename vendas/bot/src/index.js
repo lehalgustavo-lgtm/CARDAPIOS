@@ -13,7 +13,7 @@ import pino from "pino";
 import fs from "node:fs";
 import { execFile } from "node:child_process";
 import * as E from "./estado.js";
-import { decidir, pareceOptout, ESTRUTURAS } from "./agente.js";
+import { decidir, pareceOptout, ESTRUTURAS, ESTRUTURAS_VERSAO } from "./agente.js";
 import { aprenderComConversa, estudarUmTema, textoAprendizado, escolherAbertura } from "./aprendizados.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
@@ -283,9 +283,9 @@ async function passoDoAgendador() {
   c.jid = resultado.jid;
   let d;
   try {
-    const abertura = escolherAbertura(Object.values(est.contatos), ESTRUTURAS.length);
+    const abertura = escolherAbertura(Object.values(est.contatos), ESTRUTURAS.length, ESTRUTURAS_VERSAO);
     d = await decidir({ config, estrategia, contato: c, tarefa: "abordagem", recentes: aberturasRecentes(tel), abertura, aprendizado: textoAprendizado(lead.nicho) });
-    c.abertura = { estrutura: abertura.estrutura };
+    c.abertura = { estrutura: abertura.estrutura, v: ESTRUTURAS_VERSAO };
   } catch (e) {
     delete E.estadoAtual().contatos[tel]; // volta para a fila; tenta de novo mais tarde
     throw e;

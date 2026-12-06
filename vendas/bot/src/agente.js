@@ -68,13 +68,16 @@ function transcricao(c) {
 }
 
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
+// Todas seguem o mesmo formato claro (quem é + faz cardápio digital + por que eles + pede permissão);
+// muda o jeito de abrir. O bot mede qual gera mais resposta e usa mais a melhor.
+export const ESTRUTURAS_VERSAO = 2;
 export const ESTRUTURAS = [
-  "elogio sincero do gancho + quem você é em meia frase + pergunta se pode mostrar uma ideia para o salão deles",
-  "pergunta curta sobre o movimento do salão nos horários cheios + quem você é + oferta de mostrar como funciona",
-  "a cena do horário cheio do tipo de negócio deles + quem você é + pergunta se pode mandar um exemplo",
-  "direto: quem você é e o que faz em uma frase + por que pensou nessa casa (gancho) + pergunta de sim ou não",
-  "comentário sobre algo específico da casa (gancho) + uma pergunta curiosa sobre como eles recebem os pedidos na mesa",
-  "apresentação bem informal, como alguém da região + gancho + convite leve para ver um exemplo",
+  "apresentação (nome + 'faço cardápios digitais para <tipo de negócio>') → elogio curto e real do gancho → o que o cardápio faz em uma frase → 'posso te mostrar como ficaria o de vocês?'",
+  "apresentação (nome + cardápio digital) → por que pensou nessa casa (gancho) → benefício principal do tipo de negócio em uma frase → 'posso te apresentar rapidinho?'",
+  "apresentação (nome + cardápio digital) → o que o cliente deles faz com o QR code da mesa, em uma frase → 'te mando um exemplo para você ver?'",
+  "apresentação (nome + cardápio digital por QR code) → 'pensei em vocês porque' + gancho → 'posso te mostrar? leva 1 minuto'",
+  "apresentação curta e simpática (nome + cardápio digital) → benefício de não precisar reimprimir cardápio e o pedido chegar no WhatsApp → 'posso te apresentar como funciona?'",
+  "apresentação (nome + cardápio digital) → elogio do gancho → 'já deixei/posso deixar um pronto com os pratos de vocês' (só diga 'já deixei' se houver demonstração própria) → 'posso te mandar para ver?'",
 ];
 const SAUDACOES = ["{periodo}!", "Oi, {periodo}!", "Olá, pessoal da {empresa}!", "Oi, tudo certo por aí?", "E aí, tudo bem?", "Olá! Tudo bem?", "Oi, pessoal!", "{periodo}, tudo bem?", "Opa, tudo bom?"];
 const APRESENTACOES = [
@@ -122,7 +125,9 @@ function periodoDoDia(fuso) {
 function pedido(contato, tarefa, recentes = [], config = {}, abertura = null) {
   const lead = contato.lead;
   const nomeVend = config.vendedor?.nome || "";
-  const saudacao = sorteio(SAUDACOES).replace("{periodo}", periodoDoDia(lead.fuso || config.fuso_horario)).replace("{empresa}", lead.nome);
+  const modelo = sorteio(SAUDACOES);
+  const per = periodoDoDia(lead.fuso || config.fuso_horario);
+  const saudacao = modelo.replace("{periodo}", modelo.startsWith("{periodo}") ? per : per.toLowerCase()).replace("{empresa}", lead.nome);
   const apresentacao = sorteio(APRESENTACOES).replace("{nome}", nomeVend).replace("{marca}", config.vendedor?.empresa || "");
   const regrasAbertura =
     tarefa === "abordagem"
@@ -130,7 +135,9 @@ function pedido(contato, tarefa, recentes = [], config = {}, abertura = null) {
 - Estrutura: ${ESTRUTURAS[abertura?.estrutura] ?? sorteio(ESTRUTURAS)}.
 - Tom: ${sorteio(TOMS)}.
 - Comece com esta saudação: "${saudacao}". Para se apresentar, use algo como "${apresentacao}" (a empresa pode aparecer ou não).
-- Termine com uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar).
+- Diga com todas as letras que você faz cardápio digital, na primeira frase ou logo depois.
+- Termine pedindo PERMISSÃO para apresentar/mostrar (pergunta de sim ou não), seguida de uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar e encurtar).
+- Clareza acima de tudo: frases curtas, palavras simples, nada de metáfora, enigma ou pergunta solta sem antes dizer quem você é.
 - Não repita nenhuma frase das aberturas já usadas, nem o começo delas. Nada de "Me tira uma curiosidade" se já foi usado.
 - No máximo 2 balões, curtos. Nada de preço.
 ${semLinkNaAbertura(config) ? "- NÃO coloque nenhum link nesta primeira mensagem (mensagem com link para quem não te conhece é marcada como spam). Termine perguntando se pode mandar o exemplo/demonstração." : "- Pode colocar o link da demonstração."}
