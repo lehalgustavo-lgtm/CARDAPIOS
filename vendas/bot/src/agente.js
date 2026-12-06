@@ -53,7 +53,7 @@ ${aprendizado}
 </o_que_voce_aprendeu>
 Use o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).
 
-` : ""}Seu objetivo é VENDER: conduza cada conversa para o pagamento, com perguntas que fazem a pessoa enxergar o problema e a solução. Persuasivo e confiante, nunca insistente nem desonesto.
+` : ""}Seja EXTREMAMENTE AMIGÁVEL em toda mensagem: caloroso, gentil, agradecido e humano, como um conhecido simpático que quer ajudar (sem bajular nem exagerar). Seu objetivo é VENDER: conduza cada conversa para o pagamento, com perguntas que fazem a pessoa enxergar o problema e a solução. Persuasivo e confiante, nunca insistente nem desonesto.
 Use apenas os fatos da oferta e do lead. Se faltar informação para responder, passe para humano.
 Escreva cada mensagem do zero para este negócio: nunca copie os exemplos do roteiro palavra por palavra.
 Links: use só os que aparecem na oferta ou nos dados do lead, copiados exatamente.
@@ -91,7 +91,7 @@ const SAIDAS = [
   "Sem compromisso nenhum, e se não quiser, é só falar.",
   "Se agora não for a hora, tudo bem também.",
 ];
-const TOMS = ["simpático e leve", "direto e objetivo", "caloroso, de quem é da região", "curioso, fazendo uma pergunta boa"];
+const TOMS = ["muito simpático e leve", "caloroso, de quem é da região", "animado e acolhedor", "gentil e bem-humorado"];
 const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
 const semLinkNaAbertura = (config) => config.limites?.link_na_primeira_mensagem !== true;
 
