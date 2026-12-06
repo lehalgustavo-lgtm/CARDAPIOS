@@ -1,9 +1,13 @@
 // O "vendedor": decide o que escrever a seguir.
 // Provedores (config.ia.provedor):
-//   "ollama"  -> IA gratuita rodando no próprio computador (padrão)
-//   "claude"  -> API do Claude (paga, melhor qualidade)
+//   "assinatura" -> o Claude da sua conta claude.ai, pelo Claude Code instalado no Mac (padrão; sem custo extra)
+//   "ollama"  -> IA gratuita rodando no próprio computador
+//   "claude"  -> API do Claude (paga por uso)
 //   "nenhuma" -> o bot não responde sozinho: te avisa e você responde pelo celular
 import { z } from "zod";
+import { execFile } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 
 const ETAPAS = [
   "abordado",
@@ -113,7 +117,7 @@ function mensagemPronta(config, contato, tarefa) {
   if (tarefa === "followup") {
     if (baloes(lead.followup).length) return baloes(lead.followup);
     // com IA, o follow-up é escrito para cada negócio; o modelo fixo só vale sem IA
-    if ((config.ia?.provedor || "ollama") === "nenhuma" && config.mensagens?.followup) {
+    if ((config.ia?.provedor || "assinatura") === "nenhuma" && config.mensagens?.followup) {
       return baloes(preencher(config.mensagens.followup, config, lead));
     }
   }
@@ -177,11 +181,76 @@ async function viaClaude(config, sis, ped, Esquema = Decisao) {
   return resposta.parsed_output;
 }
 
+// Claude Code (comando "claude") logado com a sua conta: usa o seu plano do claude.ai.
+function rodarClaude(args, entrada) {
+  const env = { ...process.env };
+  delete env.ANTHROPIC_API_KEY; // garante que usa a assinatura, não a API paga
+  env.PATH = [path.join(os.homedir(), ".local", "bin"), path.join(os.homedir(), ".claude", "local"), "/opt/homebrew/bin", "/usr/local/bin", env.PATH].join(":");
+  return new Promise((resolve, reject) => {
+    const filho = execFile(
+      "claude",
+      args,
+      { env, cwd: os.tmpdir(), timeout: 240_000, maxBuffer: 20 * 1024 * 1024 },
+      (erro, saida, erros) => {
+        if (erro && erro.code === "ENOENT") return reject(new Error("o Claude Code não está instalado neste Mac (rode o Instalar de novo)"));
+        if (erro && erro.killed) return reject(new Error("o Claude demorou demais para responder"));
+        resolve({ saida, erros, codigo: erro?.code ?? 0 });
+      },
+    );
+    filho.stdin.end(entrada);
+  });
+}
+
+async function viaAssinatura(config, sis, ped, Esquema = Decisao) {
+  const ia = config.ia ?? {};
+  const args = [
+    "-p",
+    "--output-format", "json",
+    "--json-schema", JSON.stringify((({ $schema, ...resto }) => resto)(z.toJSONSchema(Esquema))),
+    "--system-prompt", sis,
+    "--model", ia.modelo_assinatura || "sonnet",
+    "--tools", "",
+    "--no-session-persistence",
+    "--setting-sources", "",
+    "--strict-mcp-config",
+  ];
+  if (ia.esforco) args.push("--effort", ia.esforco);
+  let ultimoErro = "";
+  for (let tentativa = 1; tentativa <= 2; tentativa++) {
+    const { saida, erros } = await rodarClaude(args, ped);
+    let j;
+    try {
+      j = JSON.parse(saida);
+    } catch {
+      ultimoErro = (erros || saida || "").trim().slice(0, 300);
+      if (/log ?in|not logged|authenticat|\/login/i.test(ultimoErro)) break;
+      continue;
+    }
+    if (j.is_error) {
+      ultimoErro = String(j.result || j.subtype || "erro").slice(0, 300);
+      if (/log ?in|not logged|authenticat|invalid api key/i.test(ultimoErro)) {
+        throw new Error("o Claude Code não está logado: abra o Terminal, digite claude e entre com sua conta do claude.ai");
+      }
+      if (/limit|quota|usage/i.test(ultimoErro)) throw new Error(`o limite do seu plano Claude acabou por agora (${ultimoErro})`);
+      continue;
+    }
+    const ok = Esquema.safeParse(j.structured_output ?? JSON.parse(j.result || "null"));
+    if (ok.success) return ok.data;
+    ultimoErro = ok.error.message;
+  }
+  if (/log ?in|not logged|authenticat|\/login/i.test(ultimoErro)) {
+    throw new Error("o Claude Code não está logado: abra o Terminal, digite claude e entre com sua conta do claude.ai");
+  }
+  console.error("Resposta inválida do Claude:", ultimoErro);
+  throw new Error(`o Claude não respondeu direito (${ultimoErro.slice(0, 120)})`);
+}
+
 // Usado também pelo atendimento de clientes (atendimento.js), com outro esquema de resposta.
 export function perguntarIA(config, sis, ped, Esquema) {
-  return (config.ia?.provedor || "ollama") === "claude"
-    ? viaClaude(config, sis, ped, Esquema)
-    : viaOllama(config, sis, ped, Esquema);
+  const p = config.ia?.provedor || "assinatura";
+  if (p === "claude") return viaClaude(config, sis, ped, Esquema);
+  if (p === "ollama") return viaOllama(config, sis, ped, Esquema);
+  return viaAssinatura(config, sis, ped, Esquema);
 }
 
 // ---------- verificações depois da IA ----------
@@ -216,7 +285,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const pronta = mensagemPronta(config, contato, tarefa);
   if (pronta) return { mensagens: pronta, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
 
-  const provedor = config.ia?.provedor || "ollama";
+  const provedor = config.ia?.provedor || "assinatura";
   if (provedor === "nenhuma") {
     if (tarefa !== "resposta") throw new Error(`Lead "${contato.lead.nome}" sem mensagem pronta no CSV`);
     const ultima = [...contato.historico].reverse().find((m) => m.de === "cliente")?.texto ?? "";
