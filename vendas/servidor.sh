@@ -1,6 +1,6 @@
 #!/bin/bash
 # Mesa Digital no servidor: o bot roda 24 horas numa máquina na nuvem (Ubuntu), com o seu Mac desligado.
-# Uso, dentro do servidor (Oracle Cloud São Paulo, Google Cloud etc.):
+# Uso, dentro do servidor (Google Cloud e2-micro, Oracle Cloud etc.; Ubuntu ou Debian):
 #   curl -fsSL https://raw.githubusercontent.com/lehalgustavo-lgtm/CARDAPIOS/main/vendas/servidor.sh -o servidor.sh && bash servidor.sh
 # Pode rodar de novo quando quiser: atualiza o bot e mantém conversas, leads, chaves e a conexão do WhatsApp.
 set -e
