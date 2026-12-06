@@ -242,6 +242,10 @@ async function passoDoAgendador() {
   encerrarSemResposta();
   await conferirTaxaDeResposta();
   if (enviosUltimaHora() >= R.porHora) return aleatorio(8, 15) * 60 * 1000;
+  // nunca dois envios colados: mínimo de segurança (sorteado) desde o último
+  const ultimo = Math.max(0, ...(est.envios_recentes ?? []));
+  const folga = ultimo + R.minimoSeg * 1000 * aleatorio(1, 1.6) - Date.now();
+  if (folga > 0) return folga;
 
   const fu = followupPendente();
   if (fu && naJanela(fusoDo(fu.lead))) {
@@ -256,7 +260,7 @@ async function passoDoAgendador() {
   const cap = limiteDeHoje();
   if (E.enviosHoje(FUSO) >= cap) return 30 * 60 * 1000;
 
-  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)) && demoResolvida(l));
+  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)));
   if (!lead) return 10 * 60 * 1000;
 
   const tel = E.soDigitos(lead.telefone);
@@ -289,9 +293,9 @@ async function passoDoAgendador() {
 }
 
 // ---------- demonstração para cada lead novo ----------
-// Antes da primeira mensagem, o bot procura o cardápio real do restaurante na web e publica uma
-// demonstração com os pratos e preços dele. Quando a pessoa responder, recebe o link do cardápio
-// DELA (não um exemplo). Se não achar o cardápio, usa o exemplo do mesmo tipo de negócio.
+// A mensagem sai assim que o lead é achado; em paralelo, o bot procura o cardápio real do restaurante
+// na web e publica uma demonstração com os pratos e preços dele. Quando a pessoa responder, recebe o
+// link do cardápio DELA. Se não achar (ou ainda não estiver pronto), vai o exemplo do mesmo tipo.
 const demosLigadas = () =>
   config.demos?.ativa !== false && (config.ia?.provedor || "assinatura") === "assinatura" && Boolean(config.github?.token);
 // lead pode ser abordado: já tem demonstração (sua lista), ou o bot já tentou montar uma
@@ -319,7 +323,14 @@ async function montarDemo(lead) {
     return;
   }
   await GH.gravarVarios(config, [{ caminho: `restaurantes/${slug}.json`, texto: JSON.stringify(novo, null, 2) + "\n" }], `${slug}: demonstração montada pela busca (${resumo.join(", ")})`);
-  registro({ achou: true, slug, url: GH.urlDoCardapio(config, slug) });
+  const url = GH.urlDoCardapio(config, slug);
+  registro({ achou: true, slug, url });
+  const c = E.contato(tel); // já abordado: a partir de agora o link dele é o cardápio dele
+  if (c && !c.lead.demo && !c.cliente) {
+    c.lead.demo = url;
+    c.demo_slug = slug;
+    E.salvar();
+  }
   E.log(`[${lead.nome}] demonstração montada: ${resumo.join(", ")} → ${GH.urlDoCardapio(config, slug)}`);
 }
 
@@ -329,7 +340,7 @@ async function vigiarDemos() {
     return;
   }
   const porDia = config.demos?.por_dia ?? R.meta;
-  E.log(`Demonstração automática: monta o cardápio de cada restaurante antes de abordar (até ${porDia}/dia).`);
+  E.log(`Demonstração automática: monta o cardápio real de cada restaurante abordado (até ${porDia}/dia).`);
   while (true) {
     let espera = 60_000;
     try {
@@ -338,8 +349,13 @@ async function vigiarDemos() {
       const hoje = E.hojeChave(FUSO);
       const diaDe = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date(iso));
       const feitasHoje = Object.values(est.demos).filter((d) => d.em && diaDe(d.em) === hoje).length;
-      // prepara só um pouco à frente da fila (o que vai ser abordado nas próximas horas)
-      const fila = E.proximosLeads().filter((l) => !demoResolvida(l)).slice(0, 1);
+      // primeiro quem já foi abordado (quem respondeu na frente), depois os próximos da fila
+      const ativos = ["abordado", "interessado", "diagnostico", "proposta", "negociacao", "fechamento", "aguardando_pagamento"];
+      const abordados = Object.values(est.contatos || {})
+        .filter((c) => !c.cliente && !c.lead.demo && ativos.includes(c.etapa) && !demoResolvida(c.lead))
+        .sort((a, b) => Boolean(b.ultima_resposta) - Boolean(a.ultima_resposta))
+        .map((c) => c.lead);
+      const fila = [...abordados, ...E.proximosLeads().filter((l) => !demoResolvida(l))].slice(0, 1);
       if (feitasHoje >= porDia) espera = 30 * 60_000;
       else if (fila.length) {
         const lead = fila[0];
@@ -379,7 +395,8 @@ async function vigiarBusca() {
     try {
       const hoje = achadosHoje(FUSO);
       if (hoje.leads < meta && hoje.buscas < maxBuscas && E.proximosLeads().length < 400) {
-        await buscarLote(config, 10);
+        const novos = await buscarLote(config, 10);
+        if (novos > 0) acordarAgendador();
         espera = aleatorio(2, 5) * 60 * 1000;
       }
     } catch (e) {
@@ -402,9 +419,15 @@ async function agendador() {
       E.log("Erro no agendador:", e.message);
       espera = 2 * 60 * 1000;
     }
-    await dormir(espera);
+    await new Promise((r) => {
+      const t = setTimeout(r, espera);
+      acordarAgendador = () => { clearTimeout(t); r(); };
+    });
+    acordarAgendador = () => {};
   }
 }
+// a busca chama isto quando acha leads novos: a mensagem sai assim que for seguro
+let acordarAgendador = () => {};
 
 // ---------- mensagens recebidas ----------
 function textoDa(m) {
@@ -779,7 +802,7 @@ const URL_CLIENTE = /https?:\/\/[^\s]+/gi;
 
 // Quem pode mandar material: cliente que pagou, ou restaurante interessado ainda sem demonstração própria.
 const aceitaMaterial = (c) =>
-  c.etapa === "cliente" || (!c.cliente && !c.lead.demo && !["optout", "humano", "sem_whatsapp", "perdido"].includes(c.etapa) && c.ultima_resposta);
+  c.etapa === "cliente" || (!c.cliente && !["optout", "humano", "sem_whatsapp", "perdido"].includes(c.etapa) && c.ultima_resposta);
 
 function agendarMaterial(c, ms) {
   const tel = E.soDigitos(c.telefone);
