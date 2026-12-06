@@ -6,7 +6,7 @@ Objetivo: lista de restaurantes que se beneficiam de um cardápio digital própr
 
 Bons alvos (em ordem):
 1. **Só têm o cardápio como foto ou PDF no Instagram/WhatsApp.** É a dor mais clara: o cliente dá zoom numa foto e pergunta preço no direct.
-2. **Dependem do iFood** para pedidos. Pitch: pedidos diretos sem comissão.
+2. **Dependem do iFood** para pedidos. Pitch: o mesmo cardápio serve para pedir na mesa, e o pedido direto não paga comissão.
 3. **Têm site antigo ou nenhum**, mas boa avaliação no Google Maps (o negócio vai bem e cuida da imagem).
 4. Bares e restaurantes com mesas: QR code na mesa reduz espera pelo garçom.
 

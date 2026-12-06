@@ -32,6 +32,7 @@
   --raio: 14px;
 }
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scroll-padding-top: 64px; }
 body { margin: 0; font: 16px/1.5 var(--texto); color: var(--tinta); background: var(--fundo); }
 button, input, textarea, select { font: inherit; color: inherit; }
@@ -57,6 +58,13 @@ img { display: block; max-width: 100%; }
 .selo { font-size: 14px; padding: 4px 12px; border-radius: 999px; background: rgba(255,255,255,.16); border: 1px solid rgba(255,255,255,.28); }
 .selo .ponto { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: #ffd34d; vertical-align: 1px; }
 .selo.aberto .ponto { background: #6ee7a0; }
+.selo.mesa { background: #fff; color: var(--tinta); border-color: #fff; font-weight: 600; }
+.chamar { display: flex; gap: 8px; margin-top: 16px; }
+.chamar button { flex: 1; padding: 10px 12px; border-radius: 12px; border: 1px solid rgba(255,255,255,.45); background: rgba(255,255,255,.12); color: inherit; font-weight: 600; }
+.chamar button:active { background: rgba(255,255,255,.25); }
+.cor-clara .chamar button { border-color: rgba(0,0,0,.2); background: rgba(0,0,0,.06); }
+.aviso { text-align: center; }
+.aviso p { color: var(--tinta-2); margin: 0 0 4px; }
 
 /* busca + categorias fixas */
 .barra { position: sticky; top: 0; z-index: 5; background: var(--fundo); border-bottom: 1px solid var(--linha); }
@@ -179,6 +187,15 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
   const chave = "comanda:" + R.slug;
   const modos = R.pedido?.modos ?? [];
   const aceitaPedido = R.pedido?.ativo !== false && modos.length > 0;
+  const naMesa = modos.includes("mesa");
+  let mesa = (() => {
+    const bruto = new URLSearchParams(location.search).get("mesa") || (location.hash.match(/^#mesa-([\w-]+)/) || [])[1];
+    const limpo = String(bruto || "").replace(/[^\w-]/g, "").slice(0, 8);
+    try {
+      if (limpo) sessionStorage.setItem("mesa:" + R.slug, limpo);
+      return limpo || sessionStorage.getItem("mesa:" + R.slug) || "";
+    } catch { return limpo; }
+  })();
 
   // cor do texto sobre a cor do restaurante (preto ou branco, o que tiver mais contraste)
   const lum = (hex) => {
@@ -236,9 +253,11 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
     const s = situacao();
     const demo = R.demo ? `<div class="demo" role="note"><span>Demonstração criada para ${esc(R.nome)}. Os pedidos ainda não são enviados.</span>${R.vendedor?.whatsapp ? `<a href="https://wa.me/${R.vendedor.whatsapp}?text=${encodeURIComponent(`Oi! Vi a demonstração do cardápio digital da ${R.nome}.`)}">Quero este cardápio</a>` : ""}</div>` : "";
     const selos = [
+      mesa && naMesa && `<span class="selo mesa">Mesa ${esc(mesa)}</span>`,
       s && `<span class="selo ${s.aberto ? "aberto" : ""}"><span class="ponto"></span>${esc(s.texto)}</span>`,
-      ...modos.map((m) => `<span class="selo">${{ entrega: "Entrega", retirada: "Retirada", mesa: "Pedido na mesa" }[m] || esc(m)}</span>`),
+      ...(mesa && naMesa ? [] : modos.map((m) => `<span class="selo">${{ entrega: "Entrega", retirada: "Retirada", mesa: "Pedido na mesa" }[m] || esc(m)}</span>`)),
     ].filter(Boolean).join("");
+    const chamar = naMesa && aceitaPedido ? `<div class="chamar"><button data-chamar="garcom">Chamar garçom</button><button data-chamar="conta">Pedir a conta</button></div>` : "";
 
     app.innerHTML = `${demo}
       <div class="pagina">
@@ -247,6 +266,7 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
           <h1>${esc(R.nome)}</h1>
           ${R.descricao ? `<p>${esc(R.descricao)}</p>` : ""}
           <div class="status">${selos}</div>
+          ${chamar}
         </header>
         <div class="barra">
           <div class="busca"><label class="sr" for="q">Buscar no cardápio</label><input id="q" type="search" placeholder="Buscar prato ou bebida" autocomplete="off"></div>
@@ -260,6 +280,7 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
     $("#q").addEventListener("input", (e) => lista(e.target.value));
     app.querySelectorAll(".chip").forEach((b) => b.addEventListener("click", () => document.getElementById(b.dataset.ir)?.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" })));
     $("#ver").addEventListener("click", abrirComanda);
+    app.querySelectorAll("[data-chamar]").forEach((b) => b.addEventListener("click", () => chamarMesa(b.dataset.chamar)));
     lista("");
     botao();
     observarCategorias();
@@ -350,6 +371,30 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
     return { folha, fechar };
   }
 
+  // chamar garçom e pedir a conta: mensagem curta no WhatsApp do restaurante
+  function chamarMesa(tipo) {
+    const titulo = tipo === "conta" ? "Pedir a conta" : "Chamar garçom";
+    const { folha, fechar } = abrirFolha(`<div class="corpo aviso"><h2>${titulo}</h2>
+      ${mesa ? `<p>Mesa ${esc(mesa)}</p>` : `<label class="campo">Número da mesa<input id="m" inputmode="numeric" autocomplete="off"></label>`}
+      <p class="erro" id="erro" role="alert"></p>
+      <div class="acoes"><button class="primario" id="ok"><span>${titulo}</span></button></div></div>`);
+    $("#ok", folha).onclick = () => {
+      const m = mesa || $("#m", folha).value.trim().replace(/[^\w-]/g, "");
+      if (!m) { $("#erro", folha).textContent = "Escreva o número da mesa."; $("#m", folha).focus(); return; }
+      if (!mesa) { mesa = m; try { sessionStorage.setItem("mesa:" + R.slug, m); } catch {} }
+      if (R.demo) { $("#erro", folha).textContent = `Isto é uma demonstração. Na versão final, o restaurante recebe: "Mesa ${m}: ${tipo === "conta" ? "pediu a conta" : "chamando o garçom"}".`; return; }
+      abrirWhats(`*Mesa ${m}*: ${tipo === "conta" ? "pediu a conta" : "chamando o garçom"}`);
+      fechar();
+    };
+  }
+
+  // abre o WhatsApp do restaurante com a mensagem pronta (window.open é bloqueado em alguns navegadores)
+  function abrirWhats(texto) {
+    const url = `https://wa.me/${R.whatsapp}?text=${encodeURIComponent(texto)}`;
+    const w = window.open(url, "_blank");
+    if (!w) location.href = url;
+  }
+
   function abrirItem(id) {
     const it = porId[id];
     const vars = it.variacoes || [];
@@ -388,13 +433,13 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
     const p = R.pedido || {};
     const taxa = p.taxa_entrega || 0;
     const { folha, fechar } = abrirFolha(`<div class="papel" id="papel"></div><div class="corpo" id="form"></div>`, "comanda");
-    let modo = modos[0];
+    let modo = mesa && naMesa ? "mesa" : modos[0];
 
     const desenharPapel = () => {
       const entrega = modo === "entrega" ? taxa : 0;
       $("#papel", folha).innerHTML = `
         <h2>${esc(R.nome)}</h2>
-        <p class="sub">Comanda de ${new Date().toLocaleDateString("pt-BR")}</p>
+        <p class="sub">${modo === "mesa" && mesa ? `Mesa ${esc(mesa)}, ` : ""}${new Date().toLocaleDateString("pt-BR")}</p>
         ${comanda.map((l, i) => `<div class="linha-item">
             <span>${l.qtd}x</span><span>${esc(l.nome)}${l.variacao ? ` (${esc(l.variacao)})` : ""}</span><span>${brl(l.preco * l.qtd)}</span>
             ${l.obs ? `<span class="obs">obs: ${esc(l.obs)}</span>` : ""}
@@ -414,10 +459,10 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
 
     const pagamentos = p.pagamentos || ["Pix", "Cartão", "Dinheiro"];
     $("#form", folha).innerHTML = `
-      ${modos.length > 1 ? `<fieldset class="opcoes" style="margin-top:0"><legend>Como você quer receber?</legend><div class="modos">${modos.map((m, i) => `<label><input type="radio" name="modo" value="${m}" ${i === 0 ? "checked" : ""}>${{ entrega: "Entrega", retirada: "Retirar", mesa: "Na mesa" }[m]}</label>`).join("")}</div></fieldset>` : ""}
-      <label class="campo">Seu nome<input id="nome" autocomplete="name" required></label>
+      ${modos.length > 1 ? `<fieldset class="opcoes" style="margin-top:0"><legend>Como você quer receber?</legend><div class="modos">${modos.map((m) => `<label><input type="radio" name="modo" value="${m}" ${m === modo ? "checked" : ""}>${{ entrega: "Entrega", retirada: "Retirar", mesa: "Na mesa" }[m]}</label>`).join("")}</div></fieldset>` : ""}
+      <label class="campo">Seu nome <small id="nome-opc">(opcional)</small><input id="nome" autocomplete="name"></label>
       <label class="campo" id="c-end">Endereço de entrega<input id="end" autocomplete="street-address" placeholder="Rua, número, bairro, complemento"></label>
-      <label class="campo" id="c-mesa">Número da mesa<input id="mesa" inputmode="numeric"></label>
+      <label class="campo" id="c-mesa">Número da mesa<input id="mesa" inputmode="numeric" value="${esc(mesa)}"></label>
       <label class="campo" id="c-pag">Pagamento<select id="pag">${pagamentos.map((x) => `<option>${esc(x)}</option>`).join("")}</select></label>
       <label class="campo" id="c-troco">Troco para quanto? <small>(opcional)</small><input id="troco" inputmode="decimal" placeholder="Ex.: 100"></label>
       <p class="erro" id="erro" role="alert"></p>
@@ -427,8 +472,9 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
 
     const ajustar = () => {
       $("#c-end", folha).hidden = modo !== "entrega";
-      $("#c-mesa", folha).hidden = modo !== "mesa";
+      $("#c-mesa", folha).hidden = modo !== "mesa" || !!mesa;
       $("#c-pag", folha).hidden = modo === "mesa";
+      $("#nome-opc", folha).hidden = modo !== "mesa";
       $("#c-troco", folha).hidden = modo === "mesa" || $("#pag", folha).value.toLowerCase() !== "dinheiro";
       desenharPapel();
     };
@@ -439,10 +485,11 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
 
     $("#enviar", folha).onclick = () => {
       const erro = $("#erro", folha);
-      const nome = $("#nome", folha).value.trim(), end = $("#end", folha).value.trim(), mesa = $("#mesa", folha).value.trim();
-      if (!nome) { erro.textContent = "Escreva seu nome para o restaurante saber de quem é o pedido."; $("#nome", folha).focus(); return; }
+      const nome = $("#nome", folha).value.trim(), end = $("#end", folha).value.trim();
+      const mesaPedido = (mesa || $("#mesa", folha).value.trim()).replace(/[^\w-]/g, "");
+      if (!nome && modo !== "mesa") { erro.textContent = "Escreva seu nome para o restaurante saber de quem é o pedido."; $("#nome", folha).focus(); return; }
       if (modo === "entrega" && !end) { erro.textContent = "Escreva o endereço de entrega."; $("#end", folha).focus(); return; }
-      if (modo === "mesa" && !mesa) { erro.textContent = "Escreva o número da mesa."; $("#mesa", folha).focus(); return; }
+      if (modo === "mesa" && !mesaPedido) { erro.textContent = "Escreva o número da mesa."; $("#mesa", folha).focus(); return; }
       if (modo === "entrega" && p.pedido_minimo && subtotal() < p.pedido_minimo) { erro.textContent = `O pedido mínimo para entrega é ${brl(p.pedido_minimo)}.`; return; }
       erro.textContent = "";
       try { localStorage.setItem("cliente", JSON.stringify({ nome, end })); } catch {}
@@ -457,13 +504,14 @@ label.campo small { font-weight: 400; color: var(--tinta-2); }
         "", `Subtotal: ${brl(subtotal())}`,
         modo === "entrega" ? `Entrega: ${taxa ? brl(taxa) : "a combinar"}` : null,
         `*Total: ${brl(subtotal() + entrega)}*`, "",
-        `Nome: ${nome}`,
-        `Tipo: ${{ entrega: "Entrega", retirada: "Retirada no local", mesa: "Mesa " + mesa }[modo]}`,
+        nome ? `Nome: ${nome}` : null,
+        `Tipo: ${{ entrega: "Entrega", retirada: "Retirada no local", mesa: "Mesa " + mesaPedido }[modo]}`,
         modo === "entrega" ? `Endereço: ${end}` : null,
         modo !== "mesa" ? `Pagamento: ${$("#pag", folha).value}` : null,
         $("#troco", folha).value.trim() && modo !== "mesa" ? `Troco para: R$ ${$("#troco", folha).value.trim()}` : null,
       ].filter((x) => x !== null).join("\n");
-      window.open(`https://wa.me/${R.whatsapp}?text=${encodeURIComponent(txt)}`, "_blank");
+      if (modo === "mesa" && !mesa) { mesa = mesaPedido; try { sessionStorage.setItem("mesa:" + R.slug, mesa); } catch {} }
+      abrirWhats(txt);
       comanda = []; salvar(); botao(); lista(""); fechar();
     };
   }

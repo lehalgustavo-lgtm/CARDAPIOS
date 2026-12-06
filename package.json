@@ -7,7 +7,7 @@
   "scripts": {
     "gerar": "node gerar.js",
     "ver": "npx --yes serve dist -l 4321",
-    "publicar": "npx --yes wrangler pages deploy dist --project-name cardapios"
+    "publicar": "npx --yes vercel deploy --prod"
   },
   "engines": {
     "node": ">=20"

@@ -9,33 +9,172 @@
   "instagram": "@cantinadonazelia",
   "cor": "#2f5d3a",
   "estilo": "classico",
-  "horarios": { "ter": "18:00-23:00", "qua": "18:00-23:00", "qui": "18:00-23:00", "sex": "18:00-00:30", "sab": "12:00-15:30, 18:00-00:30", "dom": "12:00-16:00" },
-  "pedido": { "modos": ["entrega", "retirada", "mesa"], "taxa_entrega": 7, "pedido_minimo": 40, "pagamentos": ["Pix", "Cartão na entrega", "Dinheiro"] },
+  "horarios": {
+    "ter": "18:00-23:00",
+    "qua": "18:00-23:00",
+    "qui": "18:00-23:00",
+    "sex": "18:00-00:30",
+    "sab": "12:00-15:30, 18:00-00:30",
+    "dom": "12:00-16:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão na entrega",
+      "Dinheiro"
+    ]
+  },
   "demo": true,
   "categorias": [
-    { "nome": "Entradas", "itens": [
-      { "nome": "Bruschetta da casa", "descricao": "Pão de fermentação natural, tomate italiano, manjericão e azeite.", "preco": 29.9 },
-      { "nome": "Burrata", "descricao": "Burrata cremosa com tomate confit, pesto e torradas.", "preco": 54.9, "tags": ["mais pedido"] },
-      { "nome": "Polpettine", "descricao": "Almôndegas ao sugo com parmesão. 6 unidades.", "preco": 38.9 }
-    ]},
-    { "nome": "Pizzas", "descricao": "Massa com 48 horas de fermentação, assada em forno a lenha.", "itens": [
-      { "nome": "Margherita", "descricao": "Molho de tomate, muçarela de búfala, manjericão.", "variacoes": [{ "nome": "Média, 6 fatias", "preco": 59.9 }, { "nome": "Grande, 8 fatias", "preco": 74.9 }], "tags": ["vegetariana"] },
-      { "nome": "Calabresa da Zélia", "descricao": "Calabresa artesanal, cebola roxa, azeitona preta.", "variacoes": [{ "nome": "Média, 6 fatias", "preco": 62.9 }, { "nome": "Grande, 8 fatias", "preco": 78.9 }] },
-      { "nome": "Quatro queijos", "descricao": "Muçarela, gorgonzola, parmesão e catupiry.", "variacoes": [{ "nome": "Média, 6 fatias", "preco": 66.9 }, { "nome": "Grande, 8 fatias", "preco": 82.9 }], "tags": ["vegetariana"] }
-    ]},
-    { "nome": "Massas", "itens": [
-      { "nome": "Fettuccine ao funghi", "descricao": "Massa fresca, mix de cogumelos, creme e parmesão.", "preco": 64.9 },
-      { "nome": "Lasanha à bolonhesa", "descricao": "Receita da família, com ragu de 6 horas.", "preco": 58.9, "tags": ["mais pedido"] },
-      { "nome": "Nhoque de batata ao sugo", "descricao": "Nhoque artesanal, molho de tomate e manjericão.", "preco": 49.9, "tags": ["vegetariano"] }
-    ]},
-    { "nome": "Sobremesas", "itens": [
-      { "nome": "Tiramisù", "descricao": "Mascarpone, café e cacau.", "preco": 26.9 },
-      { "nome": "Pizza de Nutella com morango", "descricao": "Brotinho, 4 fatias.", "preco": 39.9 }
-    ]},
-    { "nome": "Bebidas", "itens": [
-      { "nome": "Refrigerante lata", "preco": 7 },
-      { "nome": "Suco natural", "descricao": "Laranja, limão ou abacaxi com hortelã.", "preco": 12 },
-      { "nome": "Vinho tinto da casa", "variacoes": [{ "nome": "Taça", "preco": 24 }, { "nome": "Garrafa", "preco": 89 }] }
-    ]}
-  ]
+    {
+      "nome": "Entradas",
+      "itens": [
+        {
+          "nome": "Bruschetta da casa",
+          "descricao": "Pão de fermentação natural, tomate italiano, manjericão e azeite.",
+          "preco": 29.9
+        },
+        {
+          "nome": "Burrata",
+          "descricao": "Burrata cremosa com tomate confit, pesto e torradas.",
+          "preco": 54.9,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Polpettine",
+          "descricao": "Almôndegas ao sugo com parmesão. 6 unidades.",
+          "preco": 38.9
+        }
+      ]
+    },
+    {
+      "nome": "Pizzas",
+      "descricao": "Massa com 48 horas de fermentação, assada em forno a lenha.",
+      "itens": [
+        {
+          "nome": "Margherita",
+          "descricao": "Molho de tomate, muçarela de búfala, manjericão.",
+          "variacoes": [
+            {
+              "nome": "Média, 6 fatias",
+              "preco": 59.9
+            },
+            {
+              "nome": "Grande, 8 fatias",
+              "preco": 74.9
+            }
+          ],
+          "tags": [
+            "vegetariana"
+          ]
+        },
+        {
+          "nome": "Calabresa da Zélia",
+          "descricao": "Calabresa artesanal, cebola roxa, azeitona preta.",
+          "variacoes": [
+            {
+              "nome": "Média, 6 fatias",
+              "preco": 62.9
+            },
+            {
+              "nome": "Grande, 8 fatias",
+              "preco": 78.9
+            }
+          ]
+        },
+        {
+          "nome": "Quatro queijos",
+          "descricao": "Muçarela, gorgonzola, parmesão e catupiry.",
+          "variacoes": [
+            {
+              "nome": "Média, 6 fatias",
+              "preco": 66.9
+            },
+            {
+              "nome": "Grande, 8 fatias",
+              "preco": 82.9
+            }
+          ],
+          "tags": [
+            "vegetariana"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Massas",
+      "itens": [
+        {
+          "nome": "Fettuccine ao funghi",
+          "descricao": "Massa fresca, mix de cogumelos, creme e parmesão.",
+          "preco": 64.9
+        },
+        {
+          "nome": "Lasanha à bolonhesa",
+          "descricao": "Receita da família, com ragu de 6 horas.",
+          "preco": 58.9,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Nhoque de batata ao sugo",
+          "descricao": "Nhoque artesanal, molho de tomate e manjericão.",
+          "preco": 49.9,
+          "tags": [
+            "vegetariano"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Sobremesas",
+      "itens": [
+        {
+          "nome": "Tiramisù",
+          "descricao": "Mascarpone, café e cacau.",
+          "preco": 26.9
+        },
+        {
+          "nome": "Pizza de Nutella com morango",
+          "descricao": "Brotinho, 4 fatias.",
+          "preco": 39.9
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        },
+        {
+          "nome": "Suco natural",
+          "descricao": "Laranja, limão ou abacaxi com hortelã.",
+          "preco": 12
+        },
+        {
+          "nome": "Vinho tinto da casa",
+          "variacoes": [
+            {
+              "nome": "Taça",
+              "preco": 24
+            },
+            {
+              "nome": "Garrafa",
+              "preco": 89
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "mesas": 12
 }

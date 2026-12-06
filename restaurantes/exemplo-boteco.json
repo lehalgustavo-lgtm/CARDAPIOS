@@ -7,22 +7,88 @@
   "whatsapp": "5519900000001",
   "cor": "#e8b23a",
   "estilo": "boteco",
-  "horarios": { "seg": "17:00-23:00", "ter": "17:00-23:00", "qua": "17:00-23:00", "qui": "17:00-00:00", "sex": "17:00-02:00", "sab": "11:00-02:00" },
-  "pedido": { "modos": ["mesa", "retirada"] },
+  "horarios": {
+    "seg": "17:00-23:00",
+    "ter": "17:00-23:00",
+    "qua": "17:00-23:00",
+    "qui": "17:00-00:00",
+    "sex": "17:00-02:00",
+    "sab": "11:00-02:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa"
+    ]
+  },
   "demo": false,
   "categorias": [
-    { "nome": "Porções", "itens": [
-      { "nome": "Torresmo de rolo", "descricao": "Crocante por fora, macio por dentro.", "preco": 42, "tags": ["mais pedido"] },
-      { "nome": "Bolinho de mandioca com carne seca", "descricao": "12 unidades.", "preco": 39 },
-      { "nome": "Frango a passarinho", "variacoes": [{ "nome": "Meia", "preco": 34 }, { "nome": "Inteira", "preco": 58 }] }
-    ]},
-    { "nome": "Cervejas", "itens": [
-      { "nome": "Original 600 ml", "preco": 16 },
-      { "nome": "Chopp", "variacoes": [{ "nome": "300 ml", "preco": 11 }, { "nome": "500 ml", "preco": 16 }] }
-    ]},
-    { "nome": "Caipirinhas", "itens": [
-      { "nome": "Caipirinha de limão", "descricao": "Cachaça, limão e açúcar.", "preco": 22 },
-      { "nome": "Caipiroska de frutas vermelhas", "preco": 26 }
-    ]}
-  ]
+    {
+      "nome": "Porções",
+      "itens": [
+        {
+          "nome": "Torresmo de rolo",
+          "descricao": "Crocante por fora, macio por dentro.",
+          "preco": 42,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Bolinho de mandioca com carne seca",
+          "descricao": "12 unidades.",
+          "preco": 39
+        },
+        {
+          "nome": "Frango a passarinho",
+          "variacoes": [
+            {
+              "nome": "Meia",
+              "preco": 34
+            },
+            {
+              "nome": "Inteira",
+              "preco": 58
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Cervejas",
+      "itens": [
+        {
+          "nome": "Original 600 ml",
+          "preco": 16
+        },
+        {
+          "nome": "Chopp",
+          "variacoes": [
+            {
+              "nome": "300 ml",
+              "preco": 11
+            },
+            {
+              "nome": "500 ml",
+              "preco": 16
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Caipirinhas",
+      "itens": [
+        {
+          "nome": "Caipirinha de limão",
+          "descricao": "Cachaça, limão e açúcar.",
+          "preco": 22
+        },
+        {
+          "nome": "Caipiroska de frutas vermelhas",
+          "preco": 26
+        }
+      ]
+    }
+  ],
+  "mesas": 20
 }
