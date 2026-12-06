@@ -1,0 +1,20 @@
+CARDÁPIO DIGITAL PARA RESTAURANTES
+
+O que é: um app de cardápio (abre no celular, sem baixar nada) com busca, comanda e pedido
+que chega pronto no WhatsApp do restaurante, sem comissão. Também gera o QR code das mesas.
+
+Como o negócio funciona:
+  1. O Claude acha restaurantes sem cardápio digital e monta uma DEMONSTRAÇÃO com os pratos
+     e preços reais de cada um.
+  2. Você manda o link para o restaurante ("fiz o cardápio digital de vocês, dá uma olhada").
+  3. Fechou? O Claude ativa a versão final e gera o cartaz de QR code para imprimir.
+  4. Todo mês o restaurante manda as mudanças de preço e o Claude atualiza.
+
+Para publicar de graça (uma vez só, o Claude te guia):
+  - Conta gratuita no GitHub (guarda os cardápios)
+  - Conta gratuita no Cloudflare (deixa os cardápios no ar)
+
+Pastas:
+  restaurantes/   um arquivo por restaurante (o Claude cria e edita)
+  dist/           os apps prontos (gerados automaticamente)
+  app/            o modelo do app

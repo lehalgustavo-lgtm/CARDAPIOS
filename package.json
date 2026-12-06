@@ -1,0 +1,18 @@
+{
+  "name": "cardapio-digital",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Gera apps de cardápio digital para restaurantes a partir de um arquivo JSON.",
+  "scripts": {
+    "gerar": "node gerar.js",
+    "ver": "npx --yes serve dist -l 4321",
+    "publicar": "npx --yes wrangler pages deploy dist --project-name cardapios"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  }
+}
