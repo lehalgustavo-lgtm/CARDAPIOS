@@ -1,6 +1,8 @@
 #!/bin/bash
 # Atualiza o bot de WhatsApp (pasta vender-sites-whatsapp) para vender o cardápio digital.
-# O que faz: troca o roteiro de vendas e a oferta (preço, link de pagamento) no config.json.
+# O que faz: instala o roteiro de vendas Mesa Digital (persuasão e ângulo por tipo de negócio),
+# o código novo do bot (mensagens diferentes para cada negócio, link de pagamento garantido no fechamento)
+# e a oferta (preço, link de pagamento) no config.json.
 # Guarda cópias do que havia antes (.antes-cardapio). Não mexe em conversas nem em leads.
 set -e
 PASTA="${1:-$HOME/Downloads/vender-sites-whatsapp}"
@@ -12,8 +14,19 @@ fi
 export PATH="$PASTA/bot/.runtime/node/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
 cp -n "$PASTA/references/estrategia-negociacao.md" "$PASTA/references/estrategia-negociacao.md.antes-cardapio" 2>/dev/null || true
 cp -n "$PASTA/bot/config.json" "$PASTA/bot/config.json.antes-cardapio" 2>/dev/null || true
-curl -fsSL "$BASE/estrategia-cardapio.md" -o "$PASTA/references/estrategia-negociacao.md"
-curl -fsSL "$BASE/oferta.json" -o "$PASTA/bot/data/oferta-cardapio.json"
+for f in agente.js index.js; do
+  cp -n "$PASTA/bot/src/$f" "$PASTA/bot/src/$f.antes-cardapio" 2>/dev/null || true
+done
+TMP="$(mktemp -d)"
+curl -fsSL "$BASE/roteiro-mesa-digital.md" -o "$TMP/roteiro.md"
+curl -fsSL "$BASE/oferta.json" -o "$TMP/oferta.json"
+curl -fsSL "$BASE/bot/src/agente.js" -o "$TMP/agente.js"
+curl -fsSL "$BASE/bot/src/index.js" -o "$TMP/index.js"
+node --check "$TMP/agente.js" && node --check "$TMP/index.js"
+mv "$TMP/roteiro.md" "$PASTA/references/estrategia-negociacao.md"
+mv "$TMP/oferta.json" "$PASTA/bot/data/oferta-cardapio.json"
+mv "$TMP/agente.js" "$TMP/index.js" "$PASTA/bot/src/"
+
 node -e '
   const fs = require("fs");
   const [cfgArq, ofArq] = process.argv.slice(1);
@@ -25,7 +38,6 @@ node -e '
   if (!c.vendedor.portfolio_url) c.vendedor.portfolio_url = o.portfolio_url;
   fs.writeFileSync(cfgArq, JSON.stringify(c, null, 2));
 ' "$PASTA/bot/config.json" "$PASTA/bot/data/oferta-cardapio.json"
-# o código antigo dizia "venda de sites": deixa genérico (o produto vem da oferta)
-perl -pi -e 's/Você conduz conversas de venda de sites pelo WhatsApp/Você conduz conversas de venda pelo WhatsApp/' "$PASTA/bot/src/agente.js"
-echo "✅ Bot atualizado para vender o cardápio digital (R\$ 49,90/mês)."
+echo "✅ Bot atualizado: roteiro Mesa Digital, mensagens diferentes para cada negócio e link de pagamento (R\$ 49,90/mês)."
+echo "   Dica: na lista de leads, a coluna demo leva o link da demonstração de cada restaurante."
 echo "   Teste com: bash \"$PASTA/Ensaiar.command\""

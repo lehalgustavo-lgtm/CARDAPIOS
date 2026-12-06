@@ -15,7 +15,7 @@ Caminhos relativos à pasta desta skill.
 
 1. **Prospectar** restaurantes sem cardápio digital (ver `references/prospeccao-restaurantes.md`).
 2. **Montar a demonstração** com o cardápio real deles (`demo: true`).
-3. **Publicar** e escrever a mensagem com o link. O envio pode ser feito pelo bot de WhatsApp da skill `vender-sites-whatsapp` (coluna `mensagem` do `leads.csv`) ou à mão pelo usuário.
+3. **Publicar** e escrever a mensagem com o link. O envio pode ser feito pelo bot de WhatsApp da skill `vender-sites-whatsapp` ou à mão pelo usuário. Para o bot, ponha o link da demonstração na coluna `demo` do `leads.csv` e deixe `mensagem` vazia: ele escreve uma abordagem diferente para cada negócio, seguindo `vendas/roteiro-mesa-digital.md` (persuasão honesta, ângulo por tipo de negócio, fechamento com o link de pagamento). `vendas/atualizar-bot.sh` instala o roteiro e o código novo no bot do usuário.
 4. **Fechou?** Confirme com o dono: WhatsApp que recebe os pedidos (de preferência um celular que fica no caixa ou com o garçom), número de mesas, horários e preços. Troque para `demo: false`, ajuste `mesas`, publique e entregue os QR codes: `mesas.html` para imprimir em casa (4 por folha A4) ou os PNG da pasta `qr/` para a gráfica (adesivo de mesa, display de acrílico).
 5. **Manutenção mensal**: o dono manda as mudanças (preço novo, prato novo, foto) pelo WhatsApp do usuário, o usuário cola aqui, você edita o JSON e publica.
 6. **Não fechou em 15 dias?** Apague `restaurantes/<slug>.json`, gere e publique de novo, para a demonstração sair do ar.

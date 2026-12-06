@@ -35,6 +35,13 @@ Para cada candidato, anote:
 
 ## Lista para o envio
 
-Para usar o bot de WhatsApp (skill `vender-sites-whatsapp`), gere o `leads.csv` com as colunas de lá e a coluna `mensagem` já com o link da demonstração (`<base_url>/<slug>/`). Balões separados por `||`.
+Para usar o bot de WhatsApp (skill `vender-sites-whatsapp`), gere o `leads.csv` com as colunas de lá mais a coluna `demo` com o link da demonstração (`<base_url>/<slug>/`). Preencha bem `nicho` (pizzaria, bar, hamburgueria...) e `gancho` (detalhe real): o bot usa os dois para escrever uma mensagem diferente para cada negócio. Deixe `mensagem` vazia, a não ser que queira um texto fixo (balões separados por `||`).
+
+Exemplo:
+```
+nome,telefone,cidade,nicho,tem_site,site,instagram,gancho,fonte,mensagem,followup,demo
+Pizzaria Bella,5519999999999,Campinas,pizzaria,nao,,@bella,"4,8 no Google e massa de fermentação natural",maps,,,https://lehalgustavo-lgtm.github.io/CARDAPIOS/pizzaria-bella/
+```
+(Se o gancho tiver vírgula, coloque-o entre aspas.)
 
 Ritmo sugerido: 10 a 20 demonstrações por semana. Cada uma leva poucos minutos para você montar, e o usuário consegue acompanhar as respostas.
