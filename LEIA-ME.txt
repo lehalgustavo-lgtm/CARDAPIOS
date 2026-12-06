@@ -12,10 +12,11 @@ Como o negócio funciona:
      (para imprimir em casa ou mandar para a gráfica).
   4. Todo mês o restaurante manda as mudanças de preço e o Claude atualiza.
 
-Para publicar (uma vez só, o Claude te guia):
-  - Conta no GitHub (gratuita): guarda os cardápios
-  - Conta na Vercel: deixa os cardápios no ar. Para cobrar dos restaurantes,
-    use o plano Pro (o gratuito é só para uso pessoal).
+Para publicar (de graça, uma vez só):
+  1. Crie o repositório "cardapios" em github.com/new (público, sem README).
+  2. Depois que o Claude enviar os arquivos: no repositório, Settings > Pages >
+     Source: "GitHub Actions".
+  Pronto: toda mudança que o Claude fizer entra no ar sozinha em 1 a 2 minutos.
 
 Pastas:
   restaurantes/   um arquivo por restaurante (o Claude cria e edita)

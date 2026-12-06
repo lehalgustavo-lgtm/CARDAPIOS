@@ -1,13 +1,13 @@
 ---
 name: cardapio-digital
-description: Negócio de cardápio digital por QR code para restaurantes. O cliente do restaurante escaneia o QR da mesa e vê o cardápio, pede, chama o garçom e pede a conta pelo WhatsApp do restaurante. Acha restaurantes sem cardápio digital, monta e publica (Vercel) uma demonstração com o cardápio real deles, escreve a mensagem de venda e, quando o restaurante compra, ativa a versão final e cuida das atualizações de preço. Use quando o usuário falar em cardápio digital, app de cardápio, QR code de mesa, prospectar restaurantes/lanchonetes/pizzarias/bares, criar ou atualizar o cardápio de um cliente, mudar preço de prato, ativar um cliente, ou publicar os cardápios.
+description: Negócio de cardápio digital por QR code para restaurantes. O cliente do restaurante escaneia o QR da mesa e vê o cardápio, pede, chama o garçom e pede a conta pelo WhatsApp do restaurante. Acha restaurantes sem cardápio digital, monta e publica (GitHub Pages, grátis) uma demonstração com o cardápio real deles, escreve a mensagem de venda e, quando o restaurante compra, ativa a versão final e cuida das atualizações de preço. Use quando o usuário falar em cardápio digital, app de cardápio, QR code de mesa, prospectar restaurantes/lanchonetes/pizzarias/bares, criar ou atualizar o cardápio de um cliente, mudar preço de prato, ativar um cliente, ou publicar os cardápios.
 ---
 
 # Cardápio digital: do lead ao cliente pagando
 
 O produto é um cardápio digital acessado **pelo QR code da mesa, dentro do restaurante**. Cada mesa tem seu QR, que já leva o número dela (`.../<slug>/?mesa=7`). O cliente vê o cardápio, monta a comanda e o pedido chega pronto no WhatsApp do restaurante com o número da mesa. Também tem botões **Chamar garçom** e **Pedir a conta**. Entrega e retirada são opcionais.
 
-Cada restaurante é um arquivo JSON em `restaurantes/`. `node gerar.js` monta o app em `dist/<slug>/`, os QR codes em `dist/<slug>/qr/` (SVG e PNG de 1200 px por mesa, mais um `geral` sem mesa para balcão ou vitrine) e os cartazes para imprimir em `dist/<slug>/mesas.html`. Tudo fica hospedado na **Vercel**.
+Cada restaurante é um arquivo JSON em `restaurantes/`. `node gerar.js` monta o app em `dist/<slug>/`, os QR codes em `dist/<slug>/qr/` (SVG e PNG de 1200 px por mesa, mais um `geral` sem mesa para balcão ou vitrine) e os cartazes para imprimir em `dist/<slug>/mesas.html`. Tudo fica hospedado de graça no **GitHub Pages**, publicado automaticamente a cada mudança.
 
 Caminhos relativos à pasta desta skill.
 
@@ -46,21 +46,22 @@ Regras para a demonstração:
 
 Depois de editar: `node gerar.js <slug>` valida o arquivo e mostra erros em português. Para ver no computador, abra `dist/<slug>/index.html` no navegador.
 
-## Publicar (Vercel)
+## Publicar (GitHub Pages, grátis)
 
-O endereço dentro dos QR codes **não pode mudar**: eles ficam impressos nas mesas. Por isso:
-- Use sempre o mesmo projeto da Vercel e o mesmo `slug` para cada restaurante. Nunca renomeie um slug de cliente ativo.
-- Recomende ao usuário um domínio próprio (ex.: `cardapio.seudominio.com.br`) antes do primeiro cliente pagante. Com ele, dá para trocar de plano ou de hospedagem sem reimprimir nada.
-- `base_url` em `config.json`: deixe vazio para usar o domínio de produção da Vercel automaticamente (variável `VERCEL_PROJECT_PRODUCTION_URL` no build) ou preencha com o domínio próprio.
+A publicação é automática: o workflow `.github/workflows/publicar.yml` roda a cada push na branch `main`, executa `node gerar.js` com o endereço do site e publica `dist/` no GitHub Pages. O endereço fica `https://<usuario>.github.io/cardapios/<slug>/`.
 
-Configuração única (o usuário faz, com você guiando):
-1. Criar um repositório no GitHub (pode ser privado), por exemplo `cardapios`, e adicioná-lo a esta sessão. Você envia esta pasta para lá.
-2. Na Vercel: Add New > Project > importar o repositório. O `vercel.json` já define instalação, build (`node gerar.js`) e saída (`dist`). Clicar em Deploy.
-3. Opcional: Settings > Domains para o domínio próprio, e então preencher `base_url`.
+O endereço dentro dos QR codes **não pode mudar**: eles ficam impressos nas mesas. Então:
+- Nunca renomeie o repositório nem o `slug` de um cliente ativo.
+- Antes do primeiro cliente pagante, recomende um domínio próprio (ex.: `cardapio.seunome.com.br`, cerca de R$ 40/ano). Configurado em Settings > Pages > Custom domain, os QR codes passam a usá-lo sozinhos, e depois dá para trocar de hospedagem sem reimprimir.
+- `base_url` em `config.json` fica vazio (o workflow informa o endereço). Preencha só para forçar outro.
 
-Depois disso, **publicar = commit + push** dos arquivos de `restaurantes/` na branch `main`: a Vercel gera e publica sozinha em cerca de 1 minuto. Peça confirmação ao usuário antes do primeiro push de cada sessão.
+Configuração única (o usuário faz, porque são ações na conta dele):
+1. Criar o repositório público `cardapios` em github.com/new (sem README) e adicioná-lo a esta sessão. Você faz o primeiro push desta pasta.
+2. Em Settings > Pages > Build and deployment > Source, escolher **GitHub Actions**. Depois, rodar de novo o workflow que falhou (aba Actions > Re-run).
 
-Plano da Vercel: o plano gratuito (Hobby) é só para uso pessoal, sem fins comerciais. Para cobrar dos restaurantes, o usuário precisa do plano Pro. Lembre o usuário disso quando ele fechar o primeiro cliente.
+Depois disso, **publicar = commit + push** em `main`. O site atualiza em 1 a 2 minutos. Acompanhe pela aba Actions do repositório (ou `gh run list`, se o `gh` estiver autenticado).
+
+Limite do GitHub Pages: ele não é feito para hospedar negócios comerciais. Serve bem para as demonstrações e para começar. Quando os clientes pagantes crescerem, sugira migrar para Cloudflare Pages (também grátis, com uso comercial liberado), mantendo o mesmo domínio próprio para os QR codes continuarem valendo. O `vercel.json` também está pronto, para quem preferir a Vercel (plano Pro para uso comercial).
 
 Não publique cardápios de restaurantes reais como artifact do claude.ai: use só o site do usuário, com a faixa de demonstração.
 
@@ -77,4 +78,4 @@ Argumentos que funcionam: menos espera pelo garçom nos horários cheios, cardá
 
 - Criação: R$ 197 a R$ 497 (inclui os QR codes de todas as mesas, prontos para imprimir ou mandar para a gráfica).
 - Mensalidade: R$ 39 a R$ 89 (hospedagem e atualizações de preço e pratos sem limite).
-- Custo para o usuário: plano Pro da Vercel (cerca de US$ 20/mês, serve todos os clientes) e domínio próprio (cerca de R$ 40/ano no registro.br). Com 2 ou 3 clientes, a mensalidade já paga os custos.
+- Custo para o usuário: zero para começar. Recomendado depois: domínio próprio (cerca de R$ 40/ano no registro.br).
