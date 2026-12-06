@@ -1,0 +1,110 @@
+{
+  "slug": "exemplo-japones",
+  "nome": "Sushi Kaigan",
+  "descricao": "Peixe fresco todo dia e combinados para todos os gostos. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#1f2a44",
+  "estilo": "moderno",
+  "horarios": {
+    "ter": "18:00-23:00",
+    "qua": "18:00-23:00",
+    "qui": "18:00-23:00",
+    "sex": "18:00-23:30",
+    "sab": "12:00-15:00, 18:00-23:30",
+    "dom": "12:00-16:00, 18:00-22:30"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Combinados",
+      "itens": [
+        {
+          "nome": "Combinado 20 peças",
+          "descricao": "Sashimi de salmão, niguiri, uramaki e hossomaki.",
+          "preco": 69,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Combinado 40 peças",
+          "descricao": "Para duas pessoas: sashimis, niguiris, uramakis e hot roll.",
+          "preco": 129
+        },
+        {
+          "nome": "Combinado salmão 15 peças",
+          "descricao": "Só salmão: sashimi, niguiri e uramaki.",
+          "preco": 62
+        }
+      ]
+    },
+    {
+      "nome": "Temakis",
+      "itens": [
+        {
+          "nome": "Temaki salmão",
+          "descricao": "Salmão picado e cebolinha.",
+          "preco": 32
+        },
+        {
+          "nome": "Temaki salmão com cream cheese",
+          "preco": 34
+        },
+        {
+          "nome": "Temaki skin",
+          "descricao": "Pele de salmão crocante.",
+          "preco": 26
+        }
+      ]
+    },
+    {
+      "nome": "Quentes",
+      "itens": [
+        {
+          "nome": "Hot roll 10 peças",
+          "descricao": "Empanado e frito, com molho tarê.",
+          "preco": 32
+        },
+        {
+          "nome": "Guioza 6 unidades",
+          "descricao": "Recheio de carne de porco e legumes.",
+          "preco": 28
+        },
+        {
+          "nome": "Yakisoba de frango",
+          "preco": 42
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        },
+        {
+          "nome": "Chá verde gelado",
+          "preco": 9
+        },
+        {
+          "nome": "Água com ou sem gás",
+          "preco": 5
+        }
+      ]
+    }
+  ]
+}

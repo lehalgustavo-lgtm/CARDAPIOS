@@ -1,0 +1,118 @@
+{
+  "slug": "exemplo-acai",
+  "nome": "Açaí da Praça",
+  "descricao": "Açaí cremoso com mais de 20 adicionais. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#5b2a86",
+  "estilo": "moderno",
+  "horarios": {
+    "seg": "13:00-22:00",
+    "ter": "13:00-22:00",
+    "qua": "13:00-22:00",
+    "qui": "13:00-22:00",
+    "sex": "13:00-23:00",
+    "sab": "12:00-23:00",
+    "dom": "12:00-22:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Açaí no copo",
+      "itens": [
+        {
+          "nome": "Açaí tradicional",
+          "descricao": "Com 3 adicionais à escolha.",
+          "variacoes": [
+            {
+              "nome": "300 ml",
+              "preco": 16
+            },
+            {
+              "nome": "500 ml",
+              "preco": 22
+            },
+            {
+              "nome": "700 ml",
+              "preco": 28
+            }
+          ],
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Açaí zero açúcar",
+          "variacoes": [
+            {
+              "nome": "300 ml",
+              "preco": 18
+            },
+            {
+              "nome": "500 ml",
+              "preco": 25
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Tigelas da casa",
+      "itens": [
+        {
+          "nome": "Tigela tropical",
+          "descricao": "Açaí, banana, morango, granola e mel.",
+          "preco": 29
+        },
+        {
+          "nome": "Tigela power",
+          "descricao": "Açaí, paçoca, leite em pó, Nutella e banana.",
+          "preco": 32
+        }
+      ]
+    },
+    {
+      "nome": "Sorvetes",
+      "itens": [
+        {
+          "nome": "Casquinha",
+          "preco": 8
+        },
+        {
+          "nome": "Sundae",
+          "descricao": "Sorvete de creme com calda de chocolate ou morango.",
+          "preco": 14
+        },
+        {
+          "nome": "Milk-shake 400 ml",
+          "preco": 20
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Água com ou sem gás",
+          "preco": 5
+        },
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        }
+      ]
+    }
+  ]
+}

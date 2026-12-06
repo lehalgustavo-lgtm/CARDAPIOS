@@ -1,0 +1,115 @@
+{
+  "slug": "exemplo-lanchonete",
+  "nome": "Lanchonete do Centro",
+  "descricao": "Lanches, pastéis e sucos feitos na hora. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#d9480f",
+  "estilo": "boteco",
+  "horarios": {
+    "seg": "08:00-20:00",
+    "ter": "08:00-20:00",
+    "qua": "08:00-20:00",
+    "qui": "08:00-20:00",
+    "sex": "08:00-21:00",
+    "sab": "08:00-16:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Lanches",
+      "itens": [
+        {
+          "nome": "X-salada",
+          "descricao": "Hambúrguer, queijo, alface, tomate e maionese.",
+          "preco": 22,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "X-bacon",
+          "preco": 26
+        },
+        {
+          "nome": "X-tudo",
+          "descricao": "Hambúrguer, ovo, bacon, presunto, queijo, salada e batata palha.",
+          "preco": 32
+        },
+        {
+          "nome": "Misto quente",
+          "preco": 12
+        }
+      ]
+    },
+    {
+      "nome": "Pastéis",
+      "itens": [
+        {
+          "nome": "Pastel de carne",
+          "preco": 12
+        },
+        {
+          "nome": "Pastel de queijo",
+          "preco": 11
+        },
+        {
+          "nome": "Pastel de frango com catupiry",
+          "preco": 13
+        },
+        {
+          "nome": "Pastel de pizza",
+          "preco": 12
+        }
+      ]
+    },
+    {
+      "nome": "Pratos rápidos",
+      "itens": [
+        {
+          "nome": "PF do dia",
+          "descricao": "Arroz, feijão, salada, fritas e a carne do dia.",
+          "preco": 25
+        },
+        {
+          "nome": "Omelete completo",
+          "preco": 19
+        }
+      ]
+    },
+    {
+      "nome": "Sucos e bebidas",
+      "itens": [
+        {
+          "nome": "Suco natural 500 ml",
+          "descricao": "Laranja, abacaxi, maracujá ou limão.",
+          "preco": 10
+        },
+        {
+          "nome": "Vitamina de banana",
+          "preco": 11
+        },
+        {
+          "nome": "Refrigerante lata",
+          "preco": 6
+        },
+        {
+          "nome": "Café",
+          "preco": 4
+        }
+      ]
+    }
+  ]
+}

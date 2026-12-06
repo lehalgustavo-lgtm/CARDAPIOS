@@ -1,0 +1,114 @@
+{
+  "slug": "exemplo-cafeteria",
+  "nome": "Café Grão Fino",
+  "descricao": "Cafés especiais, pão de queijo quentinho e doces da casa. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#6b4226",
+  "estilo": "moderno",
+  "horarios": {
+    "seg": "07:00-19:00",
+    "ter": "07:00-19:00",
+    "qua": "07:00-19:00",
+    "qui": "07:00-19:00",
+    "sex": "07:00-19:00",
+    "sab": "08:00-14:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Cafés",
+      "itens": [
+        {
+          "nome": "Espresso",
+          "preco": 7
+        },
+        {
+          "nome": "Cappuccino",
+          "descricao": "Espresso, leite vaporizado e cacau.",
+          "preco": 13,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Latte",
+          "preco": 12
+        },
+        {
+          "nome": "Coado do dia",
+          "descricao": "Grão especial que muda toda semana.",
+          "preco": 10
+        }
+      ]
+    },
+    {
+      "nome": "Salgados",
+      "itens": [
+        {
+          "nome": "Pão de queijo (3 unidades)",
+          "preco": 10
+        },
+        {
+          "nome": "Croissant de presunto e queijo",
+          "preco": 16
+        },
+        {
+          "nome": "Tostex de peito de peru",
+          "preco": 18
+        },
+        {
+          "nome": "Quiche de alho-poró",
+          "preco": 19
+        }
+      ]
+    },
+    {
+      "nome": "Doces",
+      "itens": [
+        {
+          "nome": "Bolo de cenoura com chocolate",
+          "preco": 12
+        },
+        {
+          "nome": "Brownie",
+          "preco": 11
+        },
+        {
+          "nome": "Cookie com gotas de chocolate",
+          "preco": 9
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas geladas",
+      "itens": [
+        {
+          "nome": "Café gelado",
+          "preco": 15
+        },
+        {
+          "nome": "Suco natural",
+          "descricao": "Laranja ou limão.",
+          "preco": 11
+        },
+        {
+          "nome": "Água com ou sem gás",
+          "preco": 5
+        }
+      ]
+    }
+  ]
+}

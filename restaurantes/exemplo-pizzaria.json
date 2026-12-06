@@ -1,0 +1,237 @@
+{
+  "slug": "exemplo-pizzaria",
+  "nome": "Pizzaria Forno di Pietra",
+  "descricao": "Massa de fermentação natural e forno a lenha. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#b3261e",
+  "estilo": "classico",
+  "horarios": {
+    "ter": "18:00-23:30",
+    "qua": "18:00-23:30",
+    "qui": "18:00-23:30",
+    "sex": "18:00-00:30",
+    "sab": "18:00-00:30",
+    "dom": "18:00-23:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Pizzas tradicionais",
+      "itens": [
+        {
+          "nome": "Margherita",
+          "descricao": "Molho de tomate italiano, muçarela, manjericão e azeite.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 39
+            },
+            {
+              "nome": "Média",
+              "preco": 59
+            },
+            {
+              "nome": "Grande",
+              "preco": 72
+            }
+          ],
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Calabresa",
+          "descricao": "Calabresa fatiada, cebola roxa e azeitonas.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 37
+            },
+            {
+              "nome": "Média",
+              "preco": 56
+            },
+            {
+              "nome": "Grande",
+              "preco": 68
+            }
+          ]
+        },
+        {
+          "nome": "Portuguesa",
+          "descricao": "Presunto, ovos, cebola, ervilha, muçarela e azeitonas.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 41
+            },
+            {
+              "nome": "Média",
+              "preco": 62
+            },
+            {
+              "nome": "Grande",
+              "preco": 76
+            }
+          ]
+        },
+        {
+          "nome": "Frango com catupiry",
+          "descricao": "Frango desfiado temperado e catupiry original.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 41
+            },
+            {
+              "nome": "Média",
+              "preco": 62
+            },
+            {
+              "nome": "Grande",
+              "preco": 76
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Pizzas especiais",
+      "itens": [
+        {
+          "nome": "Burrata e pesto",
+          "descricao": "Burrata inteira no centro, pesto de manjericão e tomate confit.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 52
+            },
+            {
+              "nome": "Média",
+              "preco": 78
+            },
+            {
+              "nome": "Grande",
+              "preco": 94
+            }
+          ],
+          "tags": [
+            "especial da casa"
+          ]
+        },
+        {
+          "nome": "Pepperoni",
+          "descricao": "Pepperoni artesanal levemente picante.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 46
+            },
+            {
+              "nome": "Média",
+              "preco": 69
+            },
+            {
+              "nome": "Grande",
+              "preco": 84
+            }
+          ]
+        },
+        {
+          "nome": "Quatro queijos",
+          "descricao": "Muçarela, gorgonzola, parmesão e provolone.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 44
+            },
+            {
+              "nome": "Média",
+              "preco": 66
+            },
+            {
+              "nome": "Grande",
+              "preco": 80
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Pizzas doces",
+      "itens": [
+        {
+          "nome": "Chocolate com morango",
+          "descricao": "Chocolate ao leite e morangos frescos.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 38
+            },
+            {
+              "nome": "Média",
+              "preco": 55
+            },
+            {
+              "nome": "Grande",
+              "preco": 66
+            }
+          ]
+        },
+        {
+          "nome": "Banana com canela",
+          "descricao": "Banana, açúcar, canela e leite condensado.",
+          "variacoes": [
+            {
+              "nome": "Broto",
+              "preco": 34
+            },
+            {
+              "nome": "Média",
+              "preco": 50
+            },
+            {
+              "nome": "Grande",
+              "preco": 60
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        },
+        {
+          "nome": "Suco natural 500 ml",
+          "descricao": "Laranja, limão ou maracujá.",
+          "preco": 12
+        },
+        {
+          "nome": "Cerveja long neck",
+          "preco": 12
+        },
+        {
+          "nome": "Água com ou sem gás",
+          "preco": 5
+        }
+      ]
+    }
+  ]
+}

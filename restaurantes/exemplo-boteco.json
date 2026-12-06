@@ -20,7 +20,7 @@
       "mesa"
     ]
   },
-  "demo": false,
+  "demo": true,
   "categorias": [
     {
       "nome": "Porções",

@@ -1,0 +1,115 @@
+{
+  "slug": "exemplo-hamburgueria",
+  "nome": "Brasa Burger",
+  "descricao": "Blend da casa, pão brioche e batata cortada na hora. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#f2a900",
+  "estilo": "moderno",
+  "horarios": {
+    "ter": "18:00-23:30",
+    "qua": "18:00-23:30",
+    "qui": "18:00-23:30",
+    "sex": "18:00-00:30",
+    "sab": "18:00-00:30",
+    "dom": "18:00-23:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Burgers",
+      "itens": [
+        {
+          "nome": "Clássico",
+          "descricao": "Blend 160 g, queijo prato, alface, tomate e molho da casa.",
+          "preco": 32,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Cheddar bacon",
+          "descricao": "Blend 160 g, cheddar cremoso, bacon crocante e cebola caramelizada.",
+          "preco": 38
+        },
+        {
+          "nome": "Duplo smash",
+          "descricao": "Dois smash de 90 g, queijo americano duplo e picles.",
+          "preco": 41
+        },
+        {
+          "nome": "Veggie",
+          "descricao": "Burger de grão-de-bico, queijo, rúcula e maionese verde.",
+          "preco": 34,
+          "tags": [
+            "vegetariano"
+          ]
+        }
+      ]
+    },
+    {
+      "nome": "Acompanhamentos",
+      "itens": [
+        {
+          "nome": "Batata frita",
+          "descricao": "Porção individual, com páprica.",
+          "preco": 18
+        },
+        {
+          "nome": "Onion rings",
+          "descricao": "Anéis de cebola empanados.",
+          "preco": 22
+        },
+        {
+          "nome": "Batata com cheddar e bacon",
+          "preco": 29
+        }
+      ]
+    },
+    {
+      "nome": "Combos",
+      "itens": [
+        {
+          "nome": "Combo clássico",
+          "descricao": "Clássico + batata + refrigerante lata.",
+          "preco": 46
+        },
+        {
+          "nome": "Combo duplo smash",
+          "descricao": "Duplo smash + batata + refrigerante lata.",
+          "preco": 55
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        },
+        {
+          "nome": "Milk-shake 400 ml",
+          "descricao": "Chocolate, morango ou baunilha.",
+          "preco": 22
+        },
+        {
+          "nome": "Cerveja long neck",
+          "preco": 12
+        }
+      ]
+    }
+  ]
+}

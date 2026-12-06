@@ -1,0 +1,120 @@
+{
+  "slug": "exemplo-churrascaria",
+  "nome": "Espeto & Brasa",
+  "descricao": "Espetinhos na brasa, porções e cerveja gelada. Exemplo de cardápio digital.",
+  "cidade": "",
+  "whatsapp": "5519900000000",
+  "cor": "#8c2f1b",
+  "estilo": "boteco",
+  "horarios": {
+    "ter": "17:00-23:30",
+    "qua": "17:00-23:30",
+    "qui": "17:00-23:30",
+    "sex": "17:00-01:00",
+    "sab": "12:00-01:00",
+    "dom": "12:00-18:00"
+  },
+  "pedido": {
+    "modos": [
+      "mesa",
+      "retirada"
+    ],
+    "pagamentos": [
+      "Pix",
+      "Cartão",
+      "Dinheiro"
+    ]
+  },
+  "demo": true,
+  "mesas": 12,
+  "categorias": [
+    {
+      "nome": "Espetinhos",
+      "itens": [
+        {
+          "nome": "Espeto de alcatra",
+          "preco": 14,
+          "tags": [
+            "mais pedido"
+          ]
+        },
+        {
+          "nome": "Espeto de frango com bacon",
+          "preco": 12
+        },
+        {
+          "nome": "Espeto de linguiça",
+          "preco": 10
+        },
+        {
+          "nome": "Espeto de queijo coalho",
+          "preco": 11
+        },
+        {
+          "nome": "Espeto de coração",
+          "preco": 11
+        }
+      ]
+    },
+    {
+      "nome": "Porções",
+      "itens": [
+        {
+          "nome": "Picanha fatiada (400 g)",
+          "descricao": "Com farofa, vinagrete e pão de alho.",
+          "preco": 89
+        },
+        {
+          "nome": "Fraldinha (400 g)",
+          "preco": 72
+        },
+        {
+          "nome": "Mandioca frita",
+          "preco": 28
+        },
+        {
+          "nome": "Pão de alho (4 unidades)",
+          "preco": 18
+        }
+      ]
+    },
+    {
+      "nome": "Acompanhamentos",
+      "itens": [
+        {
+          "nome": "Arroz",
+          "preco": 12
+        },
+        {
+          "nome": "Farofa da casa",
+          "preco": 10
+        },
+        {
+          "nome": "Vinagrete",
+          "preco": 9
+        }
+      ]
+    },
+    {
+      "nome": "Bebidas",
+      "itens": [
+        {
+          "nome": "Cerveja 600 ml",
+          "preco": 16
+        },
+        {
+          "nome": "Caipirinha de limão",
+          "preco": 18
+        },
+        {
+          "nome": "Refrigerante lata",
+          "preco": 7
+        },
+        {
+          "nome": "Água",
+          "preco": 5
+        }
+      ]
+    }
+  ]
+}
