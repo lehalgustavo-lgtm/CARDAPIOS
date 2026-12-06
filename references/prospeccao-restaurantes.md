@@ -4,11 +4,11 @@ Objetivo: lista de restaurantes que se beneficiam de um cardápio digital própr
 
 ## Quem procurar
 
-Bons alvos (em ordem):
-1. **Só têm o cardápio como foto ou PDF no Instagram/WhatsApp.** É a dor mais clara: o cliente dá zoom numa foto e pergunta preço no direct.
-2. **Dependem do iFood** para pedidos. Pitch: o mesmo cardápio serve para pedir na mesa, e o pedido direto não paga comissão.
-3. **Têm site antigo ou nenhum**, mas boa avaliação no Google Maps (o negócio vai bem e cuida da imagem).
-4. Bares e restaurantes com mesas: QR code na mesa reduz espera pelo garçom.
+Bons alvos (em ordem). O produto é usado dentro do restaurante, então **precisa ter mesas**:
+1. **Bares, pizzarias, hamburguerias e restaurantes com salão movimentado.** O QR na mesa reduz a espera pelo garçom nos horários cheios e facilita pedir mais uma rodada.
+2. **Cardápio físico gasto ou desatualizado**, com preço riscado ou etiqueta colada (aparece em fotos no Google Maps), ou cardápio só como foto/PDF no Instagram.
+3. **Boa avaliação no Google Maps** com muitas fotos do salão: o negócio vai bem e cuida da imagem.
+4. Lanchonetes e cafés com mesas, e praças de alimentação independentes.
 
 Descarte: quem já tem cardápio digital próprio bom (Goomer, Anota AI, site com pedido online), redes grandes e franquias (a decisão é da matriz).
 
