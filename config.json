@@ -1,8 +1,13 @@
 {
   "base_url": "",
   "vendedor": {
-    "nome": "Seu Nome",
-    "whatsapp": "5519999990000",
+    "nome": "Mesa Digital",
+    "whatsapp": "",
     "site": ""
+  },
+  "oferta": {
+    "preco": "R$ 49,90 por mês",
+    "taxa_criacao": "sem taxa de criação",
+    "link_pagamento": "https://pay.cakto.com.br/6ardr4c_1420246"
   }
 }

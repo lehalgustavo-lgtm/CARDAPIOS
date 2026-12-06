@@ -74,8 +74,11 @@ Curta, com o link e um motivo concreto para eles. Exemplo (adapte ao gancho):
 
 Argumentos que funcionam: menos espera pelo garçom nos horários cheios, cardápio sempre atualizado (sem plastificar de novo), fotos dos pratos ajudam a vender, e o cliente pode pedir mais uma rodada sem chamar ninguém.
 
-## Preço sugerido (o usuário decide)
+## Preço e pagamento
 
-- Criação: R$ 197 a R$ 497 (inclui os QR codes de todas as mesas, prontos para imprimir ou mandar para a gráfica).
-- Mensalidade: R$ 39 a R$ 89 (hospedagem e atualizações de preço e pratos sem limite).
-- Custo para o usuário: zero para começar. Recomendado depois: domínio próprio (cerca de R$ 40/ano no registro.br).
+Definidos pelo usuário (em `config.json` → `oferta`):
+- **R$ 49,90 por mês**, sem taxa de criação. Inclui hospedagem, QR codes de todas as mesas e atualizações de pratos e preços.
+- Pagamento pela assinatura na Cakto: https://pay.cakto.com.br/6ardr4c_1420246
+- Mande o link só quando o restaurante disser que quer. A confirmação do pagamento é feita pelo usuário no painel da Cakto, não por você: só troque um restaurante para `demo: false` depois que o usuário confirmar que o pagamento entrou.
+- Não prometa fidelidade, cancelamento ou reembolso: são regras da assinatura que o usuário define. Se o restaurante perguntar, passe para o usuário.
+- Custo para o usuário: zero com o GitHub Pages. Recomendado depois: domínio próprio (cerca de R$ 40/ano no registro.br).

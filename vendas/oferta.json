@@ -1,0 +1,20 @@
+{
+  "oferta": {
+    "produto": "Cardápio digital por QR code (Mesa Digital)",
+    "pacotes": [
+      {
+        "nome": "Mesa Digital",
+        "preco": "R$ 49,90 por mês",
+        "inclui": "cardápio digital da casa aberto pelo QR code da mesa, pedido direto no WhatsApp do restaurante com o número da mesa, botões chamar garçom e pedir a conta, QR codes de todas as mesas prontos para imprimir, hospedagem e atualizações de pratos e preços sempre que pedirem"
+      }
+    ],
+    "taxa_criacao": "sem taxa de criação",
+    "formas_pagamento": "assinatura mensal pelo link de pagamento",
+    "link_pagamento": "https://pay.cakto.com.br/6ardr4c_1420246",
+    "desconto_maximo_pct": 0
+  },
+  "mensagens": {
+    "followup": "Oi! Conseguiu dar uma olhada no cardápio digital que montei para a {empresa}? || É só abrir o link no celular e tocar num prato para ver como o cliente pede. Se não for o momento, sem problemas 🙂"
+  },
+  "portfolio_url": "https://lehalgustavo-lgtm.github.io/CARDAPIOS/exemplo-cantina/"
+}
