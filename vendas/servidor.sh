@@ -12,6 +12,8 @@ ENVF="$BOT/.servidor.env"
 TTY=/dev/tty
 export PATH="$HOME/.local/bin:$PATH"
 perg() { local r; read -r -p "$1" r < "$TTY"; echo "$r"; }
+# entrou como root (comum em VPS) e sem sudo instalado: roda direto
+if [ "$(id -u)" = 0 ] && ! command -v sudo >/dev/null; then sudo() { [ "$1" = "-E" ] && shift; "$@"; }; export -f sudo; fi
 
 echo "=== Mesa Digital: instalando no servidor ==="
 
@@ -104,6 +106,7 @@ WantedBy=multi-user.target
 EOF
 sudo tee /usr/local/bin/mesa >/dev/null <<'EOF'
 #!/bin/bash
+if [ "$(id -u)" = 0 ] && ! command -v sudo >/dev/null; then sudo() { "$@"; }; fi
 # Atalhos: mesa log | mesa status | mesa relatorio | mesa parar | mesa ligar | mesa atualizar | mesa parear
 BOT="$HOME/mesa-digital/bot"
 case "$1" in
@@ -122,6 +125,7 @@ sudo chmod +x /usr/local/bin/mesa
 # Conectar o WhatsApp com código (no servidor não dá para escanear QR)
 cat > "$PASTA/parear.sh" <<'EOF'
 #!/bin/bash
+if [ "$(id -u)" = 0 ] && ! command -v sudo >/dev/null; then sudo() { "$@"; }; fi
 BOT="$HOME/mesa-digital/bot"
 cd "$BOT"
 N=""
