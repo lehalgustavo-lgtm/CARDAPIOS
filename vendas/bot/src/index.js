@@ -13,7 +13,8 @@ import pino from "pino";
 import fs from "node:fs";
 import { execFile } from "node:child_process";
 import * as E from "./estado.js";
-import { decidir, pareceOptout } from "./agente.js";
+import { decidir, pareceOptout, ESTRUTURAS } from "./agente.js";
+import { aprenderComConversa, estudarUmTema, textoAprendizado, escolherAbertura } from "./aprendizados.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
@@ -173,11 +174,14 @@ async function executar(c, d) {
     await enviar(c.jid, d.mensagens);
     for (const m of d.mensagens) E.registrar(c, "eu", m);
   }
+  const antes = c.etapa;
   c.etapa = d.etapa;
   const link = config.oferta?.link_pagamento;
   if (link && d.mensagens.some((m) => m.includes(link))) c.link_enviado_em ??= new Date().toISOString();
   if (d.acao === "optout") E.marcarOptout(c.telefone);
   if (d.acao === "perdido") c.etapa = "perdido";
+  if (d.acao === "optout") c.etapa = "optout";
+  if (["perdido", "optout"].includes(c.etapa) && !["perdido", "optout"].includes(antes)) aprender(c, "perda");
   if (d.etapa === "fechamento" && CK.caktoConfigurada(config) && c.link_enviado_em) {
     // Link de pagamento enviado: o bot fica de olho na Cakto e ativa sozinho quando cair.
     c.etapa = "aguardando_pagamento";
@@ -249,7 +253,7 @@ async function passoDoAgendador() {
 
   const fu = followupPendente();
   if (fu && naJanela(fusoDo(fu.lead))) {
-    const d = await decidir({ config, estrategia, contato: fu, tarefa: "followup" });
+    const d = await decidir({ config, estrategia, contato: fu, tarefa: "followup", aprendizado: textoAprendizado(fu.lead.nicho) });
     fu.followups += 1;
     await executar(fu, d);
     registrarEnvio();
@@ -268,6 +272,7 @@ async function passoDoAgendador() {
   if (demo?.url && !lead.demo) lead.demo = demo.url; // cardápio de verdade montado para ele
   const c = E.criarContato(lead);
   if (demo?.url) c.demo_slug = demo.slug;
+  if (demo?.dossie) c.lead.dossie = demo.dossie;
   const [resultado] = (await sock.onWhatsApp(`${tel}@s.whatsapp.net`)) ?? [];
   if (!resultado?.exists) {
     c.etapa = "sem_whatsapp";
@@ -278,7 +283,9 @@ async function passoDoAgendador() {
   c.jid = resultado.jid;
   let d;
   try {
-    d = await decidir({ config, estrategia, contato: c, tarefa: "abordagem", recentes: aberturasRecentes(tel) });
+    const abertura = escolherAbertura(Object.values(est.contatos), ESTRUTURAS.length);
+    d = await decidir({ config, estrategia, contato: c, tarefa: "abordagem", recentes: aberturasRecentes(tel), abertura, aprendizado: textoAprendizado(lead.nicho) });
+    c.abertura = { estrutura: abertura.estrutura };
   } catch (e) {
     delete E.estadoAtual().contatos[tel]; // volta para a fila; tenta de novo mais tarde
     throw e;
@@ -306,8 +313,14 @@ async function montarDemo(lead) {
   const est = E.estadoAtual();
   est.demos ??= {};
   const tel = E.soDigitos(lead.telefone);
-  const registro = (r) => { est.demos[tel] = { ...r, em: new Date().toISOString() }; E.salvar(); };
   const leitura = await pesquisarCardapio(config, lead);
+  const dossie = leitura.dossie && Object.keys(leitura.dossie).length ? leitura.dossie : undefined;
+  const registro = (r) => {
+    est.demos[tel] = { ...r, dossie, em: new Date().toISOString() };
+    const c = E.contato(tel); // já abordado: o dossiê passa a valer na conversa
+    if (c && dossie && !c.lead.dossie) c.lead.dossie = dossie;
+    E.salvar();
+  };
   const itens = leitura.categorias.reduce((n, c) => n + c.itens.length, 0);
   if (itens < MIN_ITENS_DEMO) {
     registro({ achou: false });
@@ -376,6 +389,34 @@ async function vigiarDemos() {
       } else espera = 5 * 60_000;
     } catch (e) {
       E.log("Erro nas demonstrações:", e.message);
+    }
+    await new Promise((r) => setTimeout(r, espera));
+  }
+}
+
+// ---------- aprendizado: lições de cada conversa e estudo diário ----------
+let filaAprender = Promise.resolve();
+const aprendizadoLigado = () => config.aprendizado?.ativo !== false && (config.ia?.provedor || "assinatura") === "assinatura";
+function aprender(c, resultado) {
+  if (!aprendizadoLigado()) return;
+  filaAprender = filaAprender.then(() => aprenderComConversa(config, c, resultado)).catch((e) => E.log("Erro ao aprender com a conversa:", e.message));
+}
+
+async function vigiarEstudo() {
+  if (!aprendizadoLigado() || config.aprendizado?.estudo_diario === false) return;
+  while (true) {
+    let espera = 60 * 60_000;
+    try {
+      const est = E.estadoAtual();
+      const hoje = E.hojeChave(FUSO);
+      if (est.ultimo_estudo !== hoje) {
+        await estudarUmTema(config);
+        est.ultimo_estudo = hoje;
+        E.salvar();
+      }
+    } catch (e) {
+      E.log("Erro no estudo diário:", e.message);
+      espera = 3 * 60 * 60_000;
     }
     await new Promise((r) => setTimeout(r, espera));
   }
@@ -467,7 +508,7 @@ async function responder(tel) {
     } else if (c.link_enviado_em && CK.caktoConfigurada(config) && CK.parecePagamento(ultimaDoCliente(c))) {
       await clienteDizQuePagou(c);
     } else {
-      const d = await decidir({ config, estrategia: E.carregarEstrategia(), contato: c, tarefa: "resposta" });
+      const d = await decidir({ config, estrategia: E.carregarEstrategia(), contato: c, tarefa: "resposta", aprendizado: textoAprendizado(c.lead.nicho) });
       await executar(c, d);
     }
   } catch (e) {
@@ -791,6 +832,7 @@ async function ativarCliente(c, slug, json) {
   }
   await falar(c, msgs);
   E.log(`[${c.lead.nome}] virou cliente (${slug})`);
+  aprender(c, "ganho");
 }
 
 // ---------- material do restaurante (cardápio, fotos, logo) ----------
@@ -1071,7 +1113,7 @@ async function conectar() {
         return;
       }
       agendador();
-      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); }
+      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); vigiarEstudo(); }
     }
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;

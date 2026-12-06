@@ -56,6 +56,12 @@ if (demos.length) {
   console.log(`\nDemonstrações montadas com o cardápio real: ${ok} de ${demos.length} restaurantes pesquisados (os outros recebem o exemplo).`);
 }
 
+try {
+  const a = JSON.parse(fs.readFileSync(E.caminho("data", "aprendizados.json"), "utf8"));
+  console.log(`\n🧠 Aprendizado: ${a.licoes?.length || 0} lições de conversas, ${a.principios?.length || 0} princípios, ${a.estudos?.length || 0} ideias de estudo na internet.`);
+  for (const p of (a.principios || []).slice(0, 5)) console.log(`  • ${p}`);
+} catch {}
+
 const dias = Object.entries(E.estadoAtual().envios_por_dia).slice(-7);
 if (dias.length) {
   console.log("\nNovos contatos por dia (últimos 7):");

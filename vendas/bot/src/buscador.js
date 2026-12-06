@@ -95,16 +95,33 @@ const aspas = (v) => {
   return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-function telefonesConhecidos() {
-  const tels = new Set(Object.keys(E.estadoAtual().contatos));
+// Nome comparável: sem acento, sem palavras genéricas ("pizzaria", "bar", "restaurante"...).
+const GENERICAS = /\b(restaurante|pizzaria|pizza|bar|boteco|lanchonete|lanches|hamburgueria|burger|cafeteria|cafe|acai|churrascaria|sushi|temakeria|japones|cozinha|casa|do|da|de|dos|das|e|o|a|the|ltda|me)\b/g;
+export const nomeChave = (nome) =>
+  String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(GENERICAS, " ").replace(/\s+/g, " ").trim();
+const cidadeChave = (cidade) => nomeChave(String(cidade || "").split(/[\/(]/)[0]);
+
+// Tudo o que já foi achado ou contatado: telefones (normalizados) e nome+cidade.
+function conhecidos() {
+  const tels = new Set();
+  const nomes = new Set();
+  const porCidade = {};
+  const add = (l) => {
+    const d = E.soDigitos(l.telefone);
+    if (d) tels.add(celular(d) || d);
+    const n = nomeChave(l.nome), c = cidadeChave(l.cidade);
+    if (n) {
+      nomes.add(`${n}|${c}`);
+      (porCidade[c] ??= []).push(String(l.nome).trim());
+    }
+  };
+  for (const c of Object.values(E.estadoAtual().contatos)) add({ ...c.lead, telefone: c.telefone || c.lead?.telefone });
   for (const arq of [E.caminho("data", "leads.csv"), ARQ_AUTO]) {
     if (!fs.existsSync(arq)) continue;
-    for (const l of parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true })) {
-      tels.add(E.soDigitos(l.telefone));
-    }
+    for (const l of parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true })) add(l);
   }
-  for (const t of E.optouts()) tels.add(t);
-  return tels;
+  for (const t of E.optouts()) tels.add(celular(t) || t);
+  return { tels, nomes, porCidade };
 }
 
 // Próxima combinação cidade + tipo de negócio, girando pelo Brasil (não repete a mesma em 60 dias).
@@ -140,6 +157,7 @@ export async function buscarLote(config, quantos = 10) {
     return 0;
   }
   const [cidade, uf, fuso] = alvo.cidade;
+  const jaTenho = [...new Set(conhecidos().porCidade[cidadeChave(cidade)] || [])].slice(-120);
   const pedido = `Ache até ${quantos} estabelecimentos do tipo "${alvo.nicho}" em ${cidade} (${uf}) que tenham salão com mesas e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
 
 Procure no Google, Instagram, Facebook, sites próprios, guias locais e apps de delivery. Para cada um:
@@ -147,7 +165,10 @@ Procure no Google, Instagram, Facebook, sites próprios, guias locais e apps de 
 - fonte: o link onde esse telefone aparece
 - gancho: um detalhe REAL e curto que dê para elogiar numa mensagem (nota no Google, prato famoso, tempo de casa, ambiente). Nada inventado.
 
-Deixe de fora: redes e franquias grandes, quem já tem cardápio digital com pedido online próprio (Goomer, Anota AI, menu próprio com pedido), lugares fechados definitivamente, e qualquer um em que você não tenha certeza do número. Prefira qualidade a quantidade.`;
+Deixe de fora: redes e franquias grandes, quem já tem cardápio digital com pedido online próprio (Goomer, Anota AI, menu próprio com pedido), lugares fechados definitivamente, e qualquer um em que você não tenha certeza do número. Prefira qualidade a quantidade.${jaTenho.length ? `
+
+Estes eu JÁ TENHO em ${cidade}: não traga nenhum deles de novo (procure outros):
+${jaTenho.join("; ")}` : ""}`;
   const args = [
     "-p",
     "--output-format", "json",
@@ -172,13 +193,15 @@ Deixe de fora: redes e franquias grandes, quem já tem cardápio digital com ped
   const ok = Achados.safeParse(j.structured_output);
   if (!ok.success) throw new Error("a busca de leads devolveu dados fora do formato");
 
-  const conhecidos = telefonesConhecidos();
+  const { tels: conhecidosTel, nomes: conhecidosNome } = conhecidos();
   const exemplo = `${String(config.github?.site || "").replace(/\/$/, "")}/${NICHOS[alvo.nicho]}/`;
   const novas = [];
   for (const l of ok.data.leads) {
     const tel = celular(l.telefone);
-    if (!tel || conhecidos.has(tel) || !l.nome?.trim()) continue;
-    conhecidos.add(tel);
+    const chave = `${nomeChave(l.nome)}|${cidadeChave(cidade)}`;
+    if (!tel || !l.nome?.trim() || conhecidosTel.has(tel) || (nomeChave(l.nome) && conhecidosNome.has(chave))) continue;
+    conhecidosTel.add(tel);
+    conhecidosNome.add(chave);
     const linha = {
       nome: l.nome.trim(),
       telefone: tel,

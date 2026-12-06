@@ -33,7 +33,7 @@ const Decisao = z.object({
     .describe("Se acao = passar_para_humano: contexto para o vendedor humano. Senão, string vazia."),
 });
 
-function sistema(config, estrategia) {
+function sistema(config, estrategia, aprendizado = "") {
   const { vendedor, oferta } = config;
   return `Você conduz conversas de venda pelo WhatsApp em nome de ${vendedor.nome} (${vendedor.empresa}), de ${vendedor.cidade}.
 
@@ -48,6 +48,12 @@ ${JSON.stringify(oferta, null, 2)}
 Portfólio: ${vendedor.portfolio_url}
 </oferta>
 
+${aprendizado ? `<o_que_voce_aprendeu>
+${aprendizado}
+</o_que_voce_aprendeu>
+Use o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).
+
+` : ""}Seu objetivo é VENDER: conduza cada conversa para o pagamento, com perguntas que fazem a pessoa enxergar o problema e a solução. Persuasivo e confiante, nunca insistente nem desonesto.
 Use apenas os fatos da oferta e do lead. Se faltar informação para responder, passe para humano.
 Escreva cada mensagem do zero para este negócio: nunca copie os exemplos do roteiro palavra por palavra.
 Links: use só os que aparecem na oferta ou nos dados do lead, copiados exatamente.
@@ -62,7 +68,7 @@ function transcricao(c) {
 }
 
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
-const ESTRUTURAS = [
+export const ESTRUTURAS = [
   "elogio sincero do gancho + quem você é em meia frase + pergunta se pode mostrar uma ideia para o salão deles",
   "pergunta curta sobre o movimento do salão nos horários cheios + quem você é + oferta de mostrar como funciona",
   "a cena do horário cheio do tipo de negócio deles + quem você é + pergunta se pode mandar um exemplo",
@@ -95,12 +101,25 @@ const TAREFAS = {
     "O cliente respondeu. Escreva a próxima resposta, avançando no funil conforme o roteiro.",
 };
 
+// O que a pesquisa achou sobre o restaurante (avaliações, pontos fortes, dores prováveis).
+function dossie(lead) {
+  const d = lead.dossie;
+  if (!d) return "";
+  const l = [];
+  if (d.nota) l.push(`Nota no Google: ${d.nota}${d.avaliacoes ? ` (${d.avaliacoes} avaliações)` : ""}`);
+  if (d.elogios?.length) l.push(`O que os clientes elogiam: ${d.elogios.join("; ")}`);
+  if (d.reclamacoes?.length) l.push(`O que os clientes reclamam: ${d.reclamacoes.join("; ")} (NUNCA jogue isso na cara; use para fazer a pergunta certa, ex.: "em dia cheio, o pedido demora a chegar na cozinha?")`);
+  if (d.movimento) l.push(`Movimento/horários: ${d.movimento}`);
+  if (d.observacoes) l.push(`Outras observações: ${d.observacoes}`);
+  return l.length ? `Dossiê (pesquisado na internet):\n${l.map((x) => `- ${x}`).join("\n")}\n` : "";
+}
+
 function periodoDoDia(fuso) {
   const h = Number(new Intl.DateTimeFormat("en-US", { timeZone: fuso || "America/Sao_Paulo", hour: "numeric", hourCycle: "h23" }).format(new Date()));
   return h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite";
 }
 
-function pedido(contato, tarefa, recentes = [], config = {}) {
+function pedido(contato, tarefa, recentes = [], config = {}, abertura = null) {
   const lead = contato.lead;
   const nomeVend = config.vendedor?.nome || "";
   const saudacao = sorteio(SAUDACOES).replace("{periodo}", periodoDoDia(lead.fuso || config.fuso_horario)).replace("{empresa}", lead.nome);
@@ -108,7 +127,7 @@ function pedido(contato, tarefa, recentes = [], config = {}) {
   const regrasAbertura =
     tarefa === "abordagem"
       ? `\nComo escrever esta primeira mensagem:
-- Estrutura: ${sorteio(ESTRUTURAS)}.
+- Estrutura: ${ESTRUTURAS[abertura?.estrutura] ?? sorteio(ESTRUTURAS)}.
 - Tom: ${sorteio(TOMS)}.
 - Comece com esta saudação: "${saudacao}". Para se apresentar, use algo como "${apresentacao}" (a empresa pode aparecer ou não).
 - Termine com uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar).
@@ -127,7 +146,7 @@ Cidade: ${lead.cidade}
 ${lead.demo ? `Link da demonstração deste negócio: ${lead.demo}\n` : ""}${!lead.demo && lead.exemplo ? `Cardápio de EXEMPLO do mesmo tipo de negócio (não é o deles; serve para mostrar como funciona): ${lead.exemplo}\nSe o cliente quiser o dele, peça o cardápio (fotos de cada página, PDF ou link do iFood/Instagram): o sistema monta sozinho quando chegar e manda o link. Não passe para humano por isso.\n` : ""}Tem site: ${lead.tem_site || "-"}${lead.site ? ` (${lead.site})` : ""}
 Instagram: ${lead.instagram || "-"}
 Gancho (detalhe real para personalizar): ${lead.gancho || "-"}
-</lead>
+${dossie(lead)}</lead>
 ${tarefa === "abordagem" ? outras + regrasAbertura : ""}
 Etapa atual: ${contato.etapa}
 Follow-ups já enviados: ${contato.followups}
@@ -326,7 +345,7 @@ function conferir(d, config, contato) {
   return d;
 }
 
-export async function decidir({ config, estrategia, contato, tarefa, recentes = [] }) {
+export async function decidir({ config, estrategia, contato, tarefa, recentes = [], abertura = null, aprendizado = "" }) {
   const pronta = mensagemPronta(config, contato, tarefa);
   if (pronta) return { mensagens: pronta, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
 
@@ -337,8 +356,8 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     return { mensagens: [], etapa: contato.etapa, acao: "passar_para_humano", resumo_para_dono: `Respondeu: "${ultima}"` };
   }
 
-  const sis = sistema(config, estrategia);
-  const ped = pedido(contato, tarefa, recentes, config);
+  const sis = sistema(config, estrategia, aprendizado);
+  const ped = pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
@@ -347,6 +366,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     d.mensagens = d.mensagens.slice(0, 2);
     if (!d.mensagens.length) throw new Error("a mensagem saiu só com link; tento de novo depois");
   }
+  if (tarefa === "abordagem" && abertura) d.abertura = abertura;
   return conferir(d, config, contato);
 }
 

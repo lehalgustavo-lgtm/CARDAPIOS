@@ -36,6 +36,16 @@ const Leitura = z.object({
   sem_preco: z.array(z.string()).describe("Itens que aparecem no cardápio mas com preço ilegível ou ausente."),
 });
 
+const Dossie = z.object({
+  nota: z.string().optional().describe("Nota no Google Maps, ex.: 4,6"),
+  avaliacoes: z.string().optional().describe("Quantidade de avaliações no Google"),
+  elogios: z.array(z.string()).optional().describe("Até 3 coisas que os clientes elogiam (das avaliações)."),
+  reclamacoes: z.array(z.string()).optional().describe("Até 3 reclamações que se repetem nas avaliações (demora, atendimento, pedido errado, cardápio desatualizado...)."),
+  movimento: z.string().optional().describe("Quando enche (dias/horários de pico), se aparecer."),
+  observacoes: z.string().optional().describe("Algo útil para a venda: tem delivery próprio, usa iFood, ambiente família, música ao vivo..."),
+});
+const LeituraPesquisa = Leitura.extend({ dossie: Dossie.optional().describe("O que a pesquisa revelou sobre a casa, para personalizar a venda.") });
+
 const EXT = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "application/pdf": "pdf" };
 
 // Baixa a mídia de uma mensagem do WhatsApp. Devolve o caminho salvo ou null.
@@ -119,11 +129,12 @@ Regras:
 - Item sem preço vai em "sem_preco" e fica fora das categorias.
 - Se não achar o cardápio deste restaurante com segurança, devolva "categorias" vazio.
 - "fotos" sempre vazio.
-- Em "info": endereço e Instagram, se achar, e uma frase curta e verdadeira sobre a casa (só se aparecer em fonte confiável).`;
+- Em "info": endereço e Instagram, se achar, e uma frase curta e verdadeira sobre a casa (só se aparecer em fonte confiável).
+- Em "dossie": leia as avaliações do Google/TripAdvisor/iFood e anote nota, elogios e reclamações que se repetem, quando a casa enche e o que mais ajudar a vender um cardápio digital com pedido pela mesa. Só o que leu; mesmo que não ache o cardápio, preencha o dossiê.`;
   const args = [
     "-p",
     "--output-format", "json",
-    "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Leitura))),
+    "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(LeituraPesquisa))),
     "--system-prompt", "Você pesquisa cardápios de restaurantes brasileiros na web e transcreve com precisão total. Nunca inventa nada.",
     "--model", config.busca?.modelo || "sonnet",
     "--tools", "WebSearch,WebFetch",
@@ -140,7 +151,7 @@ Regras:
     throw new Error("a pesquisa do cardápio não devolveu uma resposta válida");
   }
   if (j.is_error) throw new Error(`a pesquisa do cardápio falhou: ${String(j.result || j.subtype).slice(0, 200)}`);
-  const ok = Leitura.safeParse(j.structured_output);
+  const ok = LeituraPesquisa.safeParse(j.structured_output);
   if (!ok.success) throw new Error("a pesquisa do cardápio voltou fora do formato");
   return { ...ok.data, fotos: [] };
 }
