@@ -64,3 +64,47 @@ export async function esperarPublicacao(config, commitSha, { limiteMs = 8 * 60_0
 }
 
 export const urlDoCardapio = (config, slug) => `${String(config.github?.site || "").replace(/\/$/, "")}/${slug}/`;
+
+// Grava vários arquivos num commit só (cardápio + fotos): o site publica uma vez.
+// arquivos: [{ caminho: "restaurantes/x.json", texto }] ou [{ caminho: "restaurantes/fotos/x/1.jpg", base64 }]
+export async function gravarVarios(config, arquivos, mensagem) {
+  const repo = config.github.repo;
+  const ramo = config.github.branch || "main";
+  const ref = await chamar(config, "GET", `/repos/${repo}/git/ref/heads/${ramo}`);
+  const pai = ref.object.sha;
+  const commitPai = await chamar(config, "GET", `/repos/${repo}/git/commits/${pai}`);
+  const arvore = [];
+  for (const a of arquivos) {
+    const blob = await chamar(config, "POST", `/repos/${repo}/git/blobs`, {
+      content: a.base64 ?? Buffer.from(a.texto, "utf8").toString("base64"),
+      encoding: "base64",
+    });
+    arvore.push({ path: a.caminho, mode: "100644", type: "blob", sha: blob.sha });
+  }
+  const tree = await chamar(config, "POST", `/repos/${repo}/git/trees`, { base_tree: commitPai.tree.sha, tree: arvore });
+  const commit = await chamar(config, "POST", `/repos/${repo}/git/commits`, { message: mensagem.slice(0, 200), tree: tree.sha, parents: [pai] });
+  await chamar(config, "PATCH", `/repos/${repo}/git/refs/heads/${ramo}`, { sha: commit.sha });
+  return commit.sha;
+}
+
+// Cardápio que talvez ainda não exista (cliente novo, vindo da busca automática).
+export async function lerCardapioSeExistir(config, slug) {
+  try {
+    return await lerCardapio(config, slug);
+  } catch (e) {
+    if (/não achei/.test(e.message)) return null;
+    throw e;
+  }
+}
+
+// Endereço livre para um cliente novo: nome-da-casa-cidade, sem acento.
+export async function slugLivre(config, nome, cidade) {
+  const base = `${nome} ${String(cidade || "").split(/[\/(]/)[0]}`
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "restaurante";
+  for (let i = 0; i < 20; i++) {
+    const slug = i ? `${base}-${i + 1}` : base;
+    if (!(await lerCardapioSeExistir(config, slug))) return slug;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}

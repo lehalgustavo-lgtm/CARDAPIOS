@@ -85,6 +85,9 @@ base.oferta.link_pagamento = await obrigatoria("Link de pagamento da assinatura"
 for (const k of ["horario_inicio", "horario_fim", "intervalo_max_seg"]) delete base.limites[k];
 for (const [k, v] of Object.entries(exemplo.limites)) if (!(k in (atual.limites || {})) || k === "intervalo_min_seg") base.limites[k] = atual.limites?.[k] ?? v;
 base.limites.intervalo_min_seg = Math.max(240, base.limites.intervalo_min_seg || 0);
+// horário: todos os dias, 8h às 21h (troca a regra antiga de seg a sex em janelas curtas)
+if (JSON.stringify(base.limites.janelas) === "[[9.5,11.5],[14.5,17.5]]" || !base.limites.janelas) base.limites.janelas = exemplo.limites.janelas;
+if (JSON.stringify(base.limites.dias_semana) === "[1,2,3,4,5]") base.limites.dias_semana = exemplo.limites.dias_semana;
 base.busca = { ...exemplo.busca, ...(atual.busca || {}) };
 console.log(`
 O bot acha restaurantes pelo Brasil todo e aborda aos poucos, para proteger o número:

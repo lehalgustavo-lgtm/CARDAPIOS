@@ -119,6 +119,9 @@ async function gerar(arq) {
   const pasta = path.join(raiz, "dist", r.slug);
   fs.rmSync(pasta, { recursive: true, force: true });
   fs.mkdirSync(pasta, { recursive: true });
+  // fotos do cliente (pratos, logo, capa): restaurantes/fotos/<slug>/ -> dist/<slug>/fotos/
+  const fotos = path.join(raiz, "restaurantes", "fotos", r.slug);
+  if (fs.existsSync(fotos)) fs.cpSync(fotos, path.join(pasta, "fotos"), { recursive: true });
   fs.writeFileSync(path.join(pasta, "index.html"), html);
   fs.writeFileSync(path.join(pasta, "icone.svg"), icone(r, est));
   fs.writeFileSync(

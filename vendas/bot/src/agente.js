@@ -124,7 +124,7 @@ ${lead.demo ? "" : "- Este negócio ainda NÃO tem demonstração própria: não
 Empresa: ${lead.nome}
 Tipo de negócio: ${lead.nicho}
 Cidade: ${lead.cidade}
-${lead.demo ? `Link da demonstração deste negócio: ${lead.demo}\n` : ""}${!lead.demo && lead.exemplo ? `Cardápio de EXEMPLO do mesmo tipo de negócio (não é o deles; serve para mostrar como funciona): ${lead.exemplo}\nSe o cliente quiser o dele, peça o cardápio (link, foto ou PDF) e passe para humano para montar.\n` : ""}Tem site: ${lead.tem_site || "-"}${lead.site ? ` (${lead.site})` : ""}
+${lead.demo ? `Link da demonstração deste negócio: ${lead.demo}\n` : ""}${!lead.demo && lead.exemplo ? `Cardápio de EXEMPLO do mesmo tipo de negócio (não é o deles; serve para mostrar como funciona): ${lead.exemplo}\nSe o cliente quiser o dele, peça o cardápio (fotos de cada página, PDF ou link do iFood/Instagram): o sistema monta sozinho quando chegar e manda o link. Não passe para humano por isso.\n` : ""}Tem site: ${lead.tem_site || "-"}${lead.site ? ` (${lead.site})` : ""}
 Instagram: ${lead.instagram || "-"}
 Gancho (detalhe real para personalizar): ${lead.gancho || "-"}
 </lead>

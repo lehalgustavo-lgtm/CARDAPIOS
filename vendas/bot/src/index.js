@@ -19,9 +19,14 @@ import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
 import * as CK from "./cakto.js";
 import { buscarLote, achadosHoje } from "./buscador.js";
+import * as Baileys from "@whiskeysockets/baileys";
+import { salvarMidia, legendaDa, temMidia, lerMaterial, cardapioNovo, juntar } from "./material.js";
 
 const config = E.carregarConfig();
 const L = config.limites;
+// regra antiga (seg a sex, 9h30-11h30 e 14h30-17h30) vira a nova: todos os dias, 8h às 21h
+if (JSON.stringify(L.janelas) === "[[9.5,11.5],[14.5,17.5]]") delete L.janelas;
+if (JSON.stringify(L.dias_semana) === "[1,2,3,4,5]") delete L.dias_semana;
 const FUSO = config.fuso_horario || "America/Sao_Paulo";
 const DONO = E.soDigitos(config.vendedor.whatsapp_dono);
 
@@ -48,15 +53,16 @@ function agora() {
 // ---------- ritmo e proteção do número contra banimento ----------
 // • aquecimento: começa com poucos contatos novos por dia e sobe aos poucos até a meta
 // • limite por hora e intervalos sorteados, espalhados pelo dia (nunca em rajada)
-// • só nas horas em que restaurante não está no corre, no fuso de cada cidade
+// • todos os dias, de dia (8h às 21h), no fuso de cada cidade
 // • pausa sozinho se alguém reclamar e reduz o ritmo se pouca gente responder
 const R = {
   meta: L.novos_contatos_por_dia ?? 50,
   inicio: L.aquecimento?.inicio ?? 5,
   porDia: L.aquecimento?.aumento_por_dia ?? 3,
   porHora: L.max_por_hora ?? 6,
-  janelas: L.janelas ?? [[9.5, 11.5], [14.5, 17.5]],
-  dias: L.dias_semana ?? [1, 2, 3, 4, 5],
+  // todos os dias, das 8h às 21h no horário de cada cidade (de madrugada, não: além de incomodar, é sinal de robô)
+  janelas: L.janelas ?? [[8, 21]],
+  dias: L.dias_semana ?? [0, 1, 2, 3, 4, 5, 6],
   minimoSeg: Math.max(180, L.intervalo_min_seg ?? 240),
   pausaDenunciaH: L.pausa_se_reclamarem_horas ?? 48,
 };
@@ -415,6 +421,39 @@ async function aoReceber({ messages, type }) {
     setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(3000, 25000));
     if (c.etapa !== "cliente") await conferirReclamacao(c, texto);
 
+    // material do cardápio: fotos, PDF ou link (o bot monta sozinho)
+    if (aceitaMaterial(c)) {
+      let recebeu = false;
+      if (temMidia(m)) {
+        try {
+          const arq = await salvarMidia(Baileys, sock, m, pastaMidia(c));
+          if (arq) {
+            (c.material ??= []).push({ arquivo: arq, legenda: legendaDa(m) });
+            recebeu = true;
+          }
+        } catch (e) {
+          E.log(`[${c.lead.nome}] não consegui baixar o arquivo:`, e.message);
+        }
+      }
+      const site = String(config.github?.site || "").toLowerCase();
+      const links = (texto.match(URL_CLIENTE) || []).filter((u) => !site || !u.toLowerCase().startsWith(site));
+      if (links.length && (c.etapa !== "cliente" || !c.cliente?.publicado || /card[aá]pio|ifood|menu/i.test(texto))) {
+        c.links_material = [...(c.links_material || []), ...links];
+        recebeu = true;
+      }
+      if (recebeu) {
+        E.salvar();
+        agendarMaterial(c, PRONTO.test(texto) ? 3000 : 90_000); // espera o resto chegar
+        continue;
+      }
+      if ((c.material?.length || c.links_material?.length) && PRONTO.test(texto)) {
+        agendarMaterial(c, 2000);
+        continue;
+      }
+      // "pronto" que chega quando já estou montando (ou acabei de montar): não precisa de outra resposta
+      if (PRONTO.test(texto) && texto.length < 30 && (ocupados.has(tel) || Date.now() - (c.material_em || 0) < 15 * 60_000)) continue;
+    }
+
     if (c.etapa === "optout") continue;
     if (c.etapa === "humano") {
       // você está cuidando; o bot fica quieto, a não ser para conferir um pagamento
@@ -462,8 +501,9 @@ async function atenderCliente(c) {
   const url = c.cliente.url;
   if (c.cliente.pendente?.length && pareceConfirmacao(ultimaDoCliente(c))) return publicar(c);
 
-  const { json } = await GH.lerCardapio(config, c.cliente.slug);
-  const d = await atender({ config, contato: c, cardapio: json, url, ativacao: json.demo });
+  const lido = await GH.lerCardapioSeExistir(config, c.cliente.slug);
+  const json = lido?.json || c.cliente.rascunho || cardapioNovo(c.cliente.slug, c.lead);
+  const d = await atender({ config, contato: c, cardapio: json, url, ativacao: json.demo, semCardapio: !lido });
 
   if (d.acao === "passar_para_humano") {
     await falar(c, d.mensagens);
@@ -486,7 +526,21 @@ async function atenderCliente(c) {
 
 async function publicar(c) {
   const { slug, url } = c.cliente;
-  const { json, sha } = await GH.lerCardapio(config, slug);
+  const lido = await GH.lerCardapioSeExistir(config, slug);
+  if (!lido) {
+    // cardápio ainda não montado: guarda no rascunho e usa quando o material chegar
+    const { novo, resumo, erros } = aplicar(c.cliente.rascunho || cardapioNovo(slug, c.lead), c.cliente.pendente);
+    if (erros.length) {
+      c.cliente.pendente = [];
+      return falar(c, [`Só para eu acertar: ${erros.join("; ")}`]);
+    }
+    if (c.cliente.pendente.some((a) => a.tipo === "mudar_info" && a.campo === "whatsapp")) c.cliente.whatsapp_confirmado = true;
+    c.cliente.rascunho = novo;
+    c.cliente.pendente = [];
+    E.salvar();
+    return falar(c, [`Anotado ✅ (${resumo.join("; ")}). Assim que chegar o cardápio (fotos, PDF ou link), eu monto tudo e te mando o link.`]);
+  }
+  const { json, sha } = lido;
   const { novo, resumo, erros } = aplicar(json, c.cliente.pendente);
   if (erros.length) {
     c.cliente.pendente = [];
@@ -545,8 +599,21 @@ function acharPorNumero(digitos) {
     cs.find((c) => {
       const a = E.soDigitos(c.jid || c.telefone);
       return a.slice(-8) === com55.slice(-8) && a.slice(2, 4) === com55.slice(2, 4);
-    })
+    }) ||
+    leadAindaSemConversa(com55)
   );
+}
+
+// Restaurante da lista que ainda não recebeu mensagem (ex.: fechou com você por fora)
+function leadAindaSemConversa(com55) {
+  const lead = E.todosLeads().find((l) => {
+    const a = E.soDigitos(l.telefone);
+    return a.length >= 10 && a.slice(-8) === com55.slice(-8) && (a.startsWith("55") ? a : "55" + a).slice(2, 4) === com55.slice(2, 4);
+  });
+  if (!lead) return null;
+  const c = E.criarContato(lead);
+  c.jid = `${E.soDigitos(c.telefone)}@s.whatsapp.net`;
+  return c;
 }
 
 async function comandoDoDono(texto) {
@@ -570,14 +637,15 @@ async function comandoDoDono(texto) {
   // pago
   if (!config.github?.token) return responderDono("Falta conectar o GitHub (token) para eu editar os cardápios. Rode o instalador de novo.");
   if (!c && !slugDado) return responderDono(`Não achei o contato ${numero || "(sem número)"}. Mande: pago 19999999999 nome-do-cardapio`);
-  const slug = slugDado || slugDoLead(c);
-  if (!slug) return responderDono(`${c.lead.nome} não tem link de demonstração na lista. Mande: pago ${numero} nome-do-cardapio`);
-  let json;
+  let slug = slugDado || slugDoLead(c);
+  let json = null;
   try {
-    ({ json } = await GH.lerCardapio(config, slug));
+    if (slug) json = (await GH.lerCardapioSeExistir(config, slug))?.json ?? null;
+    if (!json && c) slug = await GH.slugLivre(config, c.lead.nome, c.lead.cidade); // monta do zero com o material
   } catch (e) {
     return responderDono(`Não consegui abrir o cardápio "${slug}": ${e.message}`);
   }
+  if (!json && !c) return responderDono(`Não achei o cardápio "${slug}".`);
   if (!c) {
     const tel = numero.startsWith("55") ? numero : "55" + numero;
     c = E.criarContato({ nome: json.nome, telefone: tel, demo: GH.urlDoCardapio(config, slug) });
@@ -590,21 +658,133 @@ async function comandoDoDono(texto) {
 const slugDoLead = (c) => (c.lead.demo ? new URL(c.lead.demo).pathname.split("/").filter(Boolean).pop() : null);
 
 async function ativarCliente(c, slug, json) {
-  c.cliente = { slug, url: GH.urlDoCardapio(config, slug), desde: new Date().toISOString(), pendente: [], alteracoes: [] };
+  c.cliente = {
+    slug,
+    url: GH.urlDoCardapio(config, slug),
+    desde: new Date().toISOString(),
+    pendente: [],
+    alteracoes: [],
+    publicado: Boolean(json),
+    rascunho: json ? null : cardapioNovo(slug, c.lead),
+  };
   c.etapa = "cliente";
   E.salvar();
 
   const msgs = [`Pagamento confirmado, muito obrigado! 🎉 Bem-vindos à ${config.vendedor.empresa}.`];
-  if (json.demo) {
+  const temCardapio = json?.categorias?.length;
+  if (!json || json.demo) {
     msgs.push(
-      `Para deixar o cardápio da ${json.nome} valendo, me confirma 2 coisas:\n1. Qual WhatsApp vai receber os pedidos?${json.whatsapp ? ` (hoje está ${json.whatsapp})` : ""} De preferência o celular que fica no caixa.\n2. Quantas mesas vocês têm?`,
+      `Agora vou montar o cardápio da ${c.lead.nome} completinho. Me manda por aqui, no seu tempo:\n` +
+        `${temCardapio ? "" : "• O cardápio completo (fotos de cada página, PDF ou o link do iFood/Instagram/site)\n"}` +
+        "• Fotos dos pratos (se puder, escreve o nome do prato na legenda)\n" +
+        "• O logo da casa\n" +
+        `• Qual WhatsApp vai receber os pedidos${json?.whatsapp ? ` (hoje está ${json.whatsapp})` : ""}, de preferência o do caixa\n` +
+        "• Quantas mesas vocês têm\n" +
+        "• Endereço e horário de funcionamento",
     );
-    msgs.push("E se quiser mudar algum preço ou prato antes, é só me falar aqui.");
+    msgs.push("Pode mandar tudo junto, em várias mensagens. Quando terminar, escreve \"pronto\" que eu monto e te mando o link 🙂");
   } else {
-    msgs.push("Sempre que quiser mudar preço, prato ou horário, é só me escrever aqui que eu atualizo.");
+    msgs.push("Sempre que quiser mudar preço, prato, foto ou horário, é só me mandar aqui que eu atualizo.");
   }
   await falar(c, msgs);
   E.log(`[${c.lead.nome}] virou cliente (${slug})`);
+}
+
+// ---------- material do restaurante (cardápio, fotos, logo) ----------
+const timersMaterial = new Map();
+const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
+const pastaMidia = (c) => E.caminho("data", "midia", E.soDigitos(c.telefone || c.jid));
+const PRONTO = /^\s*(pronto|terminei|acabei|[eé] isso|s[oó] isso|foi tudo|mandei tudo|t[aá] a[ií]|segue)\b/i;
+const URL_CLIENTE = /https?:\/\/[^\s]+/gi;
+
+// Quem pode mandar material: cliente que pagou, ou restaurante interessado ainda sem demonstração própria.
+const aceitaMaterial = (c) =>
+  c.etapa === "cliente" || (!c.cliente && !c.lead.demo && !["optout", "humano", "sem_whatsapp", "perdido"].includes(c.etapa) && c.ultima_resposta);
+
+function agendarMaterial(c, ms) {
+  const tel = E.soDigitos(c.telefone);
+  clearTimeout(esperas.get(tel)); // a resposta vem depois de montar
+  clearTimeout(timersMaterial.get(tel));
+  timersMaterial.set(tel, setTimeout(() => processarMaterial(c).catch((e) => E.log("Erro no material:", e.message)), ms));
+}
+
+async function processarMaterial(c) {
+  const tel = E.soDigitos(c.telefone);
+  if (ocupados.has(tel)) return agendarMaterial(c, 20_000);
+  const material = c.material || [];
+  const links = c.links_material || [];
+  if (!material.length && !links.length) return;
+  if (!config.github?.token) {
+    await falar(c, ["Recebi, obrigado! Já vou montar e te mando por aqui."]);
+    return avisarDono(`📎 ${c.lead.nome} mandou o cardápio/fotos, mas falta conectar o GitHub para eu montar sozinho. Rode o instalador de novo.`);
+  }
+  ocupados.add(tel);
+  try {
+    c.material = [];
+    c.links_material = [];
+    c.material_em = Date.now();
+    E.salvar();
+    await falar(c, [sorteio(["Recebi! Já estou montando, te mando o link em alguns minutos ✍️", "Chegou tudo aqui! Montando o cardápio, já te mando ✍️", "Perfeito, recebi. Vou montar e em alguns minutos te mando o link."])]);
+
+    let slug = c.cliente?.slug || c.demo_slug || slugDoLead(c);
+    const lido = slug ? await GH.lerCardapioSeExistir(config, slug) : null;
+    if (!slug) slug = await GH.slugLivre(config, c.lead.nome, c.lead.cidade);
+    const atual = lido?.json || c.cliente?.rascunho || cardapioNovo(slug, c.lead);
+    const leitura = await lerMaterial(config, { nome: c.lead.nome, material, links, cardapioAtual: atual });
+    const { novo, fotos, resumo, avisos } = juntar(atual, leitura, material, slug);
+
+    if (!novo.categorias?.length) {
+      c.material = material; // guarda as fotos para quando o cardápio chegar
+      E.salvar();
+      await falar(c, ["Ainda não consegui ler o cardápio. Me manda fotos nítidas de cada página, um PDF ou o link (iFood, Instagram ou site)?"]);
+      return;
+    }
+    // WhatsApp dos pedidos já confirmado por mensagem: já ativa
+    let ativou = false;
+    if (c.cliente?.whatsapp_confirmado && novo.demo && /^\d{12,13}$/.test(novo.whatsapp || "")) {
+      novo.demo = false;
+      ativou = true;
+      resumo.push("cardápio ativado");
+    }
+    const problemas = validar(novo);
+    if (problemas.length) {
+      await falar(c, ["Montei quase tudo, só vou conferir um detalhe e já te mando."]);
+      if (c.cliente) return passarClienteParaHumano(c, `O cardápio montado ficou inválido (${problemas.join("; ")}).`);
+      return avisarDono(`⚠️ O cardápio montado para ${c.lead.nome} ficou inválido: ${problemas.join("; ")}`);
+    }
+    const commit = await GH.gravarVarios(
+      config,
+      [{ caminho: `restaurantes/${slug}.json`, texto: JSON.stringify(novo, null, 2) + "\n" }, ...fotos],
+      `${slug}: cardápio montado pelo WhatsApp (${resumo.join(", ") || "atualização"})`,
+    );
+    const url = GH.urlDoCardapio(config, slug);
+    if (c.cliente) Object.assign(c.cliente, { slug, url, rascunho: null, publicado: true });
+    else {
+      c.demo_slug = slug;
+      c.lead.demo = url;
+    }
+    E.salvar();
+    E.log(`[${c.lead.nome}] cardápio montado: ${resumo.join(", ")}`);
+    const ok = await GH.esperarPublicacao(config, commit);
+    if (ok === false) {
+      await falar(c, ["Deu um probleminha para publicar, já estou vendo e te aviso."]);
+      return avisarDono(`⚠️ A publicação do cardápio de ${c.lead.nome} falhou. Veja a aba Actions do repositório.`);
+    }
+    const msgs = [`Pronto! Montei o cardápio da ${c.lead.nome}${resumo.length ? ` com ${resumo.join(", ")}` : ""}: ${url}`];
+    if (avisos.length) msgs.push(`Só me ajuda com isto: ${avisos.join("; ")}.`);
+    if (!c.cliente) msgs.push("Abre no celular e dá uma olhada. O que achou?");
+    else if (ativou) msgs.push(`Já está valendo: os pedidos chegam no WhatsApp ${novo.whatsapp}. Os QR codes das mesas para imprimir estão aqui (4 por folha A4): ${url}mesas.html`, "Confere com calma e me diz se quer mudar algo 🙂");
+    else if (novo.demo) msgs.push("Confere com calma e me diz se quer mudar algo. Quando estiver tudo certo, me confirma o WhatsApp dos pedidos e quantas mesas vocês têm, que eu ativo e te mando os QR codes.");
+    else msgs.push("Já está no ar, nos mesmos QR codes. Quer mudar mais alguma coisa?");
+    await falar(c, msgs);
+    await avisarDono(`🧾 Cardápio da ${c.lead.nome} ${c.cliente ? "atualizado" : "montado (demonstração)"}: ${resumo.join(", ")}\n${url}`);
+  } catch (e) {
+    E.log(`[${c.lead.nome}] erro ao montar o cardápio:`, e.message);
+    await falar(c, ["Vou precisar de um minutinho a mais para montar, já te retorno."]).catch(() => {});
+    await avisarDono(`⚠️ Não consegui montar o cardápio de ${c.lead.nome} sozinho: ${e.message}`);
+  } finally {
+    ocupados.delete(tel);
+  }
 }
 
 // ---------- pagamentos (Cakto) ----------
@@ -653,13 +833,14 @@ async function pagamentoIdentificado(c, p) {
   } catch (e) {
     E.log(`[${c.lead.nome}] não abri o cardápio ${slug}:`, e.message);
   }
-  if (!json) {
+  if (!json && !config.github?.token) {
     c.etapa = "humano";
     E.salvar();
     await falar(c, ["Pagamento confirmado, muito obrigado! 🎉 Já vou preparar tudo e te chamo por aqui."]);
-    return avisarDono(`💰 ${c.lead.nome} pagou (${CK.descrever(p)}), mas não consegui abrir o cardápio dele${slug ? ` (${slug})` : ""} no GitHub. Ative à mão: pago ${E.soDigitos(c.jid)} nome-do-cardapio`);
+    return avisarDono(`💰 ${c.lead.nome} pagou (${CK.descrever(p)}), mas falta conectar o GitHub para eu montar o cardápio sozinho.`);
   }
-  await ativarCliente(c, slug, json);
+  // sem demonstração própria (veio da busca): cria um endereço novo e pede o material
+  await ativarCliente(c, json ? slug : await GH.slugLivre(config, c.lead.nome, c.lead.cidade), json);
   await avisarDono(`💰 Pagamento identificado na Cakto: ${c.lead.nome}\n${CK.descrever(p)}\nO bot já está ativando o cardápio: ${c.cliente.url}`);
 }
 
@@ -755,8 +936,24 @@ async function conectar() {
 
   sock.ev.on("creds.update", saveCreds);
   sock.ev.on("messages.upsert", (ev) => aoReceber(ev).catch((e) => E.log("Erro ao receber:", e.message)));
+  // No servidor (sem tela para escanear QR): PAREAR=5511999998888 npm start mostra um código de 8 letras.
+  const numeroParear = ((d) => (d.length === 10 || d.length === 11 ? "55" + d : d))(E.soDigitos(process.env.PAREAR || ""));
+  let pediuCodigo = false;
   sock.ev.on("connection.update", ({ connection, lastDisconnect, qr }) => {
-    if (qr) {
+    if (qr && numeroParear.length >= 12) {
+      if (!pediuCodigo) {
+        pediuCodigo = true;
+        sock
+          .requestPairingCode(numeroParear)
+          .then((cod) => {
+            const bonito = String(cod).replace(/(.{4})(?=.)/, "$1-");
+            console.log(`\n================  CÓDIGO: ${bonito}  ================`);
+            console.log("No celular do número de vendas: WhatsApp > Aparelhos conectados > Conectar aparelho >");
+            console.log('"Conectar com número de telefone" e digite o código acima (vale por poucos minutos).\n');
+          })
+          .catch((e) => E.log("Não consegui pedir o código de pareamento:", e.message));
+      }
+    } else if (qr) {
       console.log("\nEscaneie com o WhatsApp do número de vendas (Aparelhos conectados > Conectar aparelho):\n");
       qrcode.generate(qr, { small: true });
     }
@@ -764,6 +961,12 @@ async function conectar() {
       quedasSeguidas = 0;
       fs.writeFileSync(ARQ_IDENT, String(identAtual));
       E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
+      if (numeroParear) {
+        // modo pareamento: só conecta, salva a sessão e sai (o serviço do servidor liga o bot de verdade)
+        E.log("Pareamento concluído.");
+        setTimeout(() => process.exit(0), 4000);
+        return;
+      }
       agendador();
       if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); }
     }
@@ -776,11 +979,11 @@ async function conectar() {
           : "O WhatsApp desconectou o bot (sessão encerrada no celular ou número banido).";
         E.log(`🚫 ${aviso}`);
         E.log("   Abra o WhatsApp no celular: se aparecer aviso de banimento, peça revisão pelo próprio app.");
-        E.log("   Se foi só desconectado, apague a pasta bot/auth e rode o Iniciar de novo para escanear o QR.");
+        E.log("   Se foi só desconectado, apague a pasta bot/auth e conecte de novo (Iniciar no Mac, ou parear no servidor).");
         fs.writeFileSync(E.caminho("data", "ALERTA.txt"), `${new Date().toISOString()} ${aviso}\n`);
         // aviso na tela do Mac (o WhatsApp do número pode estar bloqueado)
-        execFile("osascript", ["-e", `display notification "${aviso}" with title "Mesa Digital" sound name "Basso"`], () => {});
-        if (registrado) process.exit(1);
+        if (process.platform === "darwin") execFile("osascript", ["-e", `display notification "${aviso}" with title "Mesa Digital" sound name "Basso"`], () => {});
+        if (registrado) process.exit(3); // 3 = não reiniciar sozinho (o servidor respeita)
         fs.rmSync(E.caminho("auth"), { recursive: true, force: true });
         setTimeout(conectar, 5000);
         return;
