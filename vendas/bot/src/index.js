@@ -10,6 +10,7 @@ import makeWASocket, {
 } from "@whiskeysockets/baileys";
 import qrcode from "qrcode-terminal";
 import pino from "pino";
+import fs from "node:fs";
 import * as E from "./estado.js";
 import { decidir, pareceOptout } from "./agente.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
@@ -601,13 +602,17 @@ async function versaoWhatsApp(forcar = false) {
   return undefined;
 }
 let quedasSeguidas = 0;
+let estadoAuth = null;
+// Registro detalhado da conexão (para diagnóstico): data/whatsapp.log, recomeça a cada vez que o bot liga.
+const logWA = pino({ level: "debug" }, pino.destination({ dest: E.caminho("data", "whatsapp.log"), append: false, sync: true }));
 async function conectar() {
   const { state, saveCreds } = await useMultiFileAuthState(E.caminho("auth"));
+  estadoAuth = state;
   const version = await versaoWhatsApp(quedasSeguidas > 0 && quedasSeguidas % 3 === 0);
   sock = makeWASocket({
     version,
     auth: state,
-    logger: pino({ level: "silent" }),
+    logger: logWA,
     browser: Browsers.macOS("Desktop"),
     markOnlineOnConnect: false,
   });
@@ -632,7 +637,14 @@ async function conectar() {
         process.exit(1);
       }
       quedasSeguidas++;
-      E.log(`Conexão caiu (código ${codigo}). Reconectando...`);
+      const erro = lastDisconnect?.error;
+      const detalhe = [erro?.message, erro?.data ? JSON.stringify(erro.data).slice(0, 200) : ""].filter(Boolean).join(" | ");
+      E.log(`Conexão caiu (código ${codigo}${detalhe ? `: ${detalhe}` : ""}). Reconectando...`);
+      // Sessão que nunca terminou de conectar (sem QR escaneado): começa do zero depois de 3 falhas.
+      if (quedasSeguidas === 3 && !estadoAuth?.creds?.registered && !estadoAuth?.creds?.me) {
+        fs.rmSync(E.caminho("auth"), { recursive: true, force: true });
+        E.log("Limpei a sessão incompleta das tentativas anteriores; tentando do zero.");
+      }
       if (quedasSeguidas === 5) {
         E.log(
           "⚠️  O WhatsApp está recusando a conexão antes do QR code. Confira: internet ok? VPN ou bloqueador desligado?" +
