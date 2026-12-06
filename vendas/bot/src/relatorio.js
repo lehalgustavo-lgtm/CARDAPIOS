@@ -50,6 +50,12 @@ try {
   }
 } catch {}
 
+const demos = Object.values(est.demos || {});
+if (demos.length) {
+  const ok = demos.filter((d) => d.achou).length;
+  console.log(`\nDemonstrações montadas com o cardápio real: ${ok} de ${demos.length} restaurantes pesquisados (os outros recebem o exemplo).`);
+}
+
 const dias = Object.entries(E.estadoAtual().envios_por_dia).slice(-7);
 if (dias.length) {
   console.log("\nNovos contatos por dia (últimos 7):");

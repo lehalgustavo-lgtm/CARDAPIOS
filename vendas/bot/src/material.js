@@ -103,6 +103,48 @@ Tarefas:
   return ok.data;
 }
 
+// Procura na web o cardápio de um restaurante (iFood, site, Instagram, Google...) para montar a demonstração.
+export async function pesquisarCardapio(config, lead) {
+  const cidade = String(lead.cidade || "").trim();
+  const pedido = `Restaurante: ${lead.nome}
+Cidade: ${cidade}
+Tipo: ${lead.nicho || "restaurante"}
+${lead.site ? `Site: ${lead.site}\n` : ""}${lead.instagram ? `Instagram: ${lead.instagram}\n` : ""}Telefone: ${lead.telefone}
+
+Ache o cardápio ATUAL deste restaurante na web e transcreva. Procure, nesta ordem: iFood, site próprio,
+Goomer/Anota Aí/AiqFome/cardápio online, Google (fotos do cardápio, perfil da empresa), Instagram, TripAdvisor.
+Confira que é o MESMO restaurante (nome e cidade; telefone ou endereço, se aparecerem).
+Regras:
+- Copie nomes e preços exatamente como estão. Nunca invente prato, descrição ou preço.
+- Item sem preço vai em "sem_preco" e fica fora das categorias.
+- Se não achar o cardápio deste restaurante com segurança, devolva "categorias" vazio.
+- "fotos" sempre vazio.
+- Em "info": endereço e Instagram, se achar, e uma frase curta e verdadeira sobre a casa (só se aparecer em fonte confiável).`;
+  const args = [
+    "-p",
+    "--output-format", "json",
+    "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Leitura))),
+    "--system-prompt", "Você pesquisa cardápios de restaurantes brasileiros na web e transcreve com precisão total. Nunca inventa nada.",
+    "--model", config.busca?.modelo || "sonnet",
+    "--tools", "WebSearch,WebFetch",
+    "--allowedTools", "WebSearch,WebFetch",
+    "--no-session-persistence",
+    "--setting-sources", "",
+    "--strict-mcp-config",
+  ];
+  const { saida } = await rodarClaude(args, pedido, 10 * 60_000);
+  let j;
+  try {
+    j = JSON.parse(saida);
+  } catch {
+    throw new Error("a pesquisa do cardápio não devolveu uma resposta válida");
+  }
+  if (j.is_error) throw new Error(`a pesquisa do cardápio falhou: ${String(j.result || j.subtype).slice(0, 200)}`);
+  const ok = Leitura.safeParse(j.structured_output);
+  if (!ok.success) throw new Error("a pesquisa do cardápio voltou fora do formato");
+  return { ...ok.data, fotos: [] };
+}
+
 const ESTILO = { pizzaria: "classico", restaurante: "classico", cafeteria: "moderno", hamburgueria: "moderno", "açaí e sorveteria": "moderno", "restaurante japonês": "moderno" };
 
 // Cardápio inicial de um cliente que ainda não tem nenhum (veio da busca automática).

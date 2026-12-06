@@ -20,7 +20,7 @@ import * as GH from "./github.js";
 import * as CK from "./cakto.js";
 import { buscarLote, achadosHoje } from "./buscador.js";
 import * as Baileys from "@whiskeysockets/baileys";
-import { salvarMidia, legendaDa, temMidia, lerMaterial, cardapioNovo, juntar } from "./material.js";
+import { salvarMidia, legendaDa, temMidia, lerMaterial, cardapioNovo, juntar, pesquisarCardapio } from "./material.js";
 
 const config = E.carregarConfig();
 const L = config.limites;
@@ -256,11 +256,14 @@ async function passoDoAgendador() {
   const cap = limiteDeHoje();
   if (E.enviosHoje(FUSO) >= cap) return 30 * 60 * 1000;
 
-  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)));
+  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)) && demoResolvida(l));
   if (!lead) return 10 * 60 * 1000;
 
   const tel = E.soDigitos(lead.telefone);
+  const demo = est.demos?.[tel];
+  if (demo?.url && !lead.demo) lead.demo = demo.url; // cardápio de verdade montado para ele
   const c = E.criarContato(lead);
+  if (demo?.url) c.demo_slug = demo.slug;
   const [resultado] = (await sock.onWhatsApp(`${tel}@s.whatsapp.net`)) ?? [];
   if (!resultado?.exists) {
     c.etapa = "sem_whatsapp";
@@ -283,6 +286,83 @@ async function passoDoAgendador() {
   E.salvar();
   E.log(`Hoje: ${E.enviosHoje(FUSO)}/${cap} contatos novos (aquecimento até ${R.meta}/dia).`);
   return proximaEspera(cap - E.enviosHoje(FUSO));
+}
+
+// ---------- demonstração para cada lead novo ----------
+// Antes da primeira mensagem, o bot procura o cardápio real do restaurante na web e publica uma
+// demonstração com os pratos e preços dele. Quando a pessoa responder, recebe o link do cardápio
+// DELA (não um exemplo). Se não achar o cardápio, usa o exemplo do mesmo tipo de negócio.
+const demosLigadas = () =>
+  config.demos?.ativa !== false && (config.ia?.provedor || "assinatura") === "assinatura" && Boolean(config.github?.token);
+// lead pode ser abordado: já tem demonstração (sua lista), ou o bot já tentou montar uma
+const demoResolvida = (l) => !demosLigadas() || Boolean(l.demo) || Boolean(E.estadoAtual().demos?.[E.soDigitos(l.telefone)]);
+const MIN_ITENS_DEMO = 5;
+
+async function montarDemo(lead) {
+  const est = E.estadoAtual();
+  est.demos ??= {};
+  const tel = E.soDigitos(lead.telefone);
+  const registro = (r) => { est.demos[tel] = { ...r, em: new Date().toISOString() }; E.salvar(); };
+  const leitura = await pesquisarCardapio(config, lead);
+  const itens = leitura.categorias.reduce((n, c) => n + c.itens.length, 0);
+  if (itens < MIN_ITENS_DEMO) {
+    registro({ achou: false });
+    E.log(`[${lead.nome}] cardápio não encontrado na web: vai com o exemplo de ${lead.nicho || "restaurante"}`);
+    return;
+  }
+  const slug = await GH.slugLivre(config, lead.nome, lead.cidade);
+  const { novo, resumo } = juntar(cardapioNovo(slug, lead), leitura, [], slug);
+  const problemas = validar(novo);
+  if (!novo.categorias.length || problemas.length) {
+    registro({ achou: false });
+    E.log(`[${lead.nome}] demonstração inválida (${problemas.join("; ")}): vai com o exemplo`);
+    return;
+  }
+  await GH.gravarVarios(config, [{ caminho: `restaurantes/${slug}.json`, texto: JSON.stringify(novo, null, 2) + "\n" }], `${slug}: demonstração montada pela busca (${resumo.join(", ")})`);
+  registro({ achou: true, slug, url: GH.urlDoCardapio(config, slug) });
+  E.log(`[${lead.nome}] demonstração montada: ${resumo.join(", ")} → ${GH.urlDoCardapio(config, slug)}`);
+}
+
+async function vigiarDemos() {
+  if (!demosLigadas()) {
+    E.log("Demonstração automática desligada (precisa do Claude da assinatura e do GitHub conectado).");
+    return;
+  }
+  const porDia = config.demos?.por_dia ?? R.meta;
+  E.log(`Demonstração automática: monta o cardápio de cada restaurante antes de abordar (até ${porDia}/dia).`);
+  while (true) {
+    let espera = 60_000;
+    try {
+      const est = E.estadoAtual();
+      est.demos ??= {};
+      const hoje = E.hojeChave(FUSO);
+      const diaDe = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date(iso));
+      const feitasHoje = Object.values(est.demos).filter((d) => d.em && diaDe(d.em) === hoje).length;
+      // prepara só um pouco à frente da fila (o que vai ser abordado nas próximas horas)
+      const fila = E.proximosLeads().filter((l) => !demoResolvida(l)).slice(0, 1);
+      if (feitasHoje >= porDia) espera = 30 * 60_000;
+      else if (fila.length) {
+        const lead = fila[0];
+        try {
+          await montarDemo(lead);
+        } catch (e) {
+          if (/limite do seu plano/.test(e.message)) {
+            E.log("Limite do plano Claude: pauso as demonstrações por 1 hora.");
+            espera = 60 * 60_000;
+          } else {
+            // não trava a fila: marca como tentada e segue com o exemplo
+            est.demos[E.soDigitos(lead.telefone)] = { achou: false, erro: e.message.slice(0, 120), em: new Date().toISOString() };
+            E.salvar();
+            E.log(`[${lead.nome}] não consegui montar a demonstração: ${e.message}`);
+          }
+        }
+        if (espera === 60_000) espera = aleatorio(20, 60) * 1000;
+      } else espera = 5 * 60_000;
+    } catch (e) {
+      E.log("Erro nas demonstrações:", e.message);
+    }
+    await new Promise((r) => setTimeout(r, espera));
+  }
 }
 
 // ---------- busca automática de leads ----------
@@ -968,7 +1048,7 @@ async function conectar() {
         return;
       }
       agendador();
-      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); }
+      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); }
     }
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;

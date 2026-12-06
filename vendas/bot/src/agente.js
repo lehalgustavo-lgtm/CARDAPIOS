@@ -115,7 +115,7 @@ function pedido(contato, tarefa, recentes = [], config = {}) {
 - Não repita nenhuma frase das aberturas já usadas, nem o começo delas. Nada de "Me tira uma curiosidade" se já foi usado.
 - No máximo 2 balões, curtos. Nada de preço.
 ${semLinkNaAbertura(config) ? "- NÃO coloque nenhum link nesta primeira mensagem (mensagem com link para quem não te conhece é marcada como spam). Termine perguntando se pode mandar o exemplo/demonstração." : "- Pode colocar o link da demonstração."}
-${lead.demo ? "" : "- Este negócio ainda NÃO tem demonstração própria: não diga que montou o cardápio deles. Ofereça mostrar um exemplo e montar o deles, sem compromisso."}\n`
+${lead.demo ? "- Você JÁ montou o cardápio digital deste negócio, com os pratos e preços reais deles (achados na internet). Use isso como gancho: diga que já deixou o cardápio deles pronto e pergunte se pode mandar para darem uma olhada (é de graça olhar). Se pedirem, diga que os preços vieram da internet e que você ajusta o que estiver diferente." : "- Este negócio ainda NÃO tem demonstração própria: não diga que montou o cardápio deles. Ofereça mostrar um exemplo e montar o deles, sem compromisso."}\n`
       : "";
   const outras = recentes.length
     ? `\n<aberturas_ja_usadas>\nPrimeiras mensagens já enviadas a OUTROS negócios. Não repita a estrutura, a ordem das ideias nem as frases:\n${recentes.map((r, i) => `${i + 1}. ${r}`).join("\n")}\n</aberturas_ja_usadas>\n`
