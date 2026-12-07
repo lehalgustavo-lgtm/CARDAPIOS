@@ -95,3 +95,10 @@ export const idDoPedido = (p) => String(p.id ?? p.refId ?? JSON.stringify(p).sli
 export const parecePagamento = (t) =>
   /\b(paguei|pago|pagamento\s+(feito|realizado|efetuado)|fiz\s+o\s+(pix|pagamento)|pix\s+(feito|enviado|realizado)|transferi|assinei|j[aá]\s+assinei|comprovante|t[aá]\s+pago|acabei\s+de\s+pagar)\b/i.test(t) ||
   /\[o cliente mandou (uma imagem|um documento)\]/.test(t);
+
+// Valor pago no pedido, em reais (algumas APIs mandam em centavos).
+export function valorDoPedido(p) {
+  const v = Number(String(p.amount ?? p.total ?? p.value ?? p.baseAmount ?? "").replace(",", "."));
+  if (!Number.isFinite(v) || v <= 0) return null;
+  return v > 2000 ? v / 100 : v;
+}

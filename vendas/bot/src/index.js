@@ -1,5 +1,6 @@
-// Bot de WhatsApp: aborda leads, faz follow-up, responde conversas sozinho e,
-// depois do pagamento, atende o restaurante e muda o cardápio dele no site.
+// Bot de WhatsApp: acha empresas sem site, aborda com uma prévia do site delas, negocia e,
+// depois do pagamento, monta o site final com o material do cliente e cobra a segunda metade.
+// (Conversas e clientes antigos de cardápio digital continuam sendo atendidos como antes.)
 // Uso: npm start  (na primeira vez, escaneie o QR code: o bot entra como um "WhatsApp Web" do número)
 import makeWASocket, {
   useMultiFileAuthState,
@@ -22,6 +23,7 @@ import * as CK from "./cakto.js";
 import { buscarLote, achadosHoje } from "./buscador.js";
 import * as Baileys from "@whiskeysockets/baileys";
 import { salvarMidia, legendaDa, temMidia, lerMaterial, cardapioNovo, juntar, pesquisarCardapio } from "./material.js";
+import { siteDemo, urlDoSite, editarSite, aplicarEdicao } from "./sites.js";
 
 const config = E.carregarConfig();
 const L = config.limites;
@@ -29,6 +31,24 @@ const L = config.limites;
 if (JSON.stringify(L.janelas) === "[[9.5,11.5],[14.5,17.5]]") delete L.janelas;
 if (JSON.stringify(L.dias_semana) === "[1,2,3,4,5]") delete L.dias_semana;
 const FUSO = config.fuso_horario || "America/Sao_Paulo";
+
+// Produto de cada conversa: "site" (novas) ou "cardapio" (as que já existiam antes da mudança).
+{
+  const est = E.estadoAtual();
+  if (!est.migrado_sites) {
+    for (const c of Object.values(est.contatos || {})) c.produto ??= "cardapio";
+    // o que o bot aprendeu vendendo cardápio não vale para sites: guarda e começa de novo
+    const ap = E.caminho("data", "aprendizados.json");
+    if (fs.existsSync(ap)) fs.renameSync(ap, E.caminho("data", "aprendizados-cardapio.json"));
+    est.migrado_sites = new Date().toISOString();
+    E.salvar();
+  }
+}
+const produtoDe = (c) => c.produto || "site";
+const cfgDe = (c) => (produtoDe(c) === "cardapio" && config.oferta_cardapio ? { ...config, oferta: config.oferta_cardapio } : config);
+const roteiroDe = (c) => E.carregarEstrategia(produtoDe(c)); // relê a cada mensagem: edições valem na hora
+// leads de site: os da busca nova (produto=site) e os da sua lista sem cardápio de exemplo
+const leadDeSite = (l) => l.produto === "site" || (!l.produto && !l.exemplo);
 const DONO = E.soDigitos(config.vendedor.whatsapp_dono);
 
 let sock = null;
@@ -176,8 +196,10 @@ async function executar(c, d) {
   }
   const antes = c.etapa;
   c.etapa = d.etapa;
-  const link = config.oferta?.link_pagamento;
-  if (link && d.mensagens.some((m) => m.includes(link))) c.link_enviado_em ??= new Date().toISOString();
+  const of = cfgDe(c).oferta || {};
+  const links = [of.link_pagamento, of.link_metade].filter(Boolean);
+  if (d.mensagens.some((m) => links.some((l) => m.includes(l)))) c.link_enviado_em ??= new Date().toISOString();
+  if (d.condicao_pagamento) c.condicao = d.condicao_pagamento;
   if (d.acao === "optout") E.marcarOptout(c.telefone);
   if (d.acao === "perdido") c.etapa = "perdido";
   if (d.acao === "optout") c.etapa = "optout";
@@ -242,7 +264,6 @@ function aberturasRecentes(exceto) {
 async function passoDoAgendador() {
   const est = E.estadoAtual();
   if (est.saude?.pausado_ate && Date.now() < new Date(est.saude.pausado_ate).getTime()) return 30 * 60 * 1000;
-  const estrategia = E.carregarEstrategia(); // relê a cada envio: edições valem na hora
   encerrarSemResposta();
   await conferirTaxaDeResposta();
   if (enviosUltimaHora() >= R.porHora) return aleatorio(8, 15) * 60 * 1000;
@@ -253,7 +274,7 @@ async function passoDoAgendador() {
 
   const fu = followupPendente();
   if (fu && naJanela(fusoDo(fu.lead))) {
-    const d = await decidir({ config, estrategia, contato: fu, tarefa: "followup", aprendizado: textoAprendizado(fu.lead.nicho) });
+    const d = await decidir({ config: cfgDe(fu), estrategia: roteiroDe(fu), contato: fu, tarefa: "followup", aprendizado: textoAprendizado(fu.lead.nicho) });
     fu.followups += 1;
     await executar(fu, d);
     registrarEnvio();
@@ -264,13 +285,15 @@ async function passoDoAgendador() {
   const cap = limiteDeHoje();
   if (E.enviosHoje(FUSO) >= cap) return 30 * 60 * 1000;
 
-  const lead = E.proximosLeads().find((l) => naJanela(fusoDo(l)));
-  if (!lead) return 10 * 60 * 1000;
+  // só sai quem já tem a prévia do site publicada (o GitHub leva uns minutos para pôr no ar)
+  const lead = E.proximosLeads().find((l) => leadDeSite(l) && naJanela(fusoDo(l)) && previaPronta(l));
+  if (!lead) return E.proximosLeads().some(leadDeSite) ? 2 * 60 * 1000 : 10 * 60 * 1000;
 
   const tel = E.soDigitos(lead.telefone);
   const demo = est.demos?.[tel];
-  if (demo?.url && !lead.demo) lead.demo = demo.url; // cardápio de verdade montado para ele
+  if (demo?.url && !lead.demo) lead.demo = demo.url; // prévia do site montada para ele
   const c = E.criarContato(lead);
+  c.produto = "site";
   if (demo?.url) c.demo_slug = demo.slug;
   if (demo?.dossie) c.lead.dossie = demo.dossie;
   const [resultado] = (await sock.onWhatsApp(`${tel}@s.whatsapp.net`)) ?? [];
@@ -284,7 +307,7 @@ async function passoDoAgendador() {
   let d;
   try {
     const abertura = escolherAbertura(Object.values(est.contatos), ESTRUTURAS.length, ESTRUTURAS_VERSAO);
-    d = await decidir({ config, estrategia, contato: c, tarefa: "abordagem", recentes: aberturasRecentes(tel), abertura, aprendizado: textoAprendizado(lead.nicho) });
+    d = await decidir({ config, estrategia: roteiroDe(c), contato: c, tarefa: "abordagem", recentes: aberturasRecentes(tel), abertura, aprendizado: textoAprendizado(lead.nicho) });
     c.abertura = { estrutura: abertura.estrutura, v: ESTRUTURAS_VERSAO };
   } catch (e) {
     delete E.estadoAtual().contatos[tel]; // volta para a fila; tenta de novo mais tarde
@@ -299,102 +322,67 @@ async function passoDoAgendador() {
   return proximaEspera(cap - E.enviosHoje(FUSO));
 }
 
-// ---------- demonstração para cada lead novo ----------
-// A mensagem sai assim que o lead é achado; em paralelo, o bot procura o cardápio real do restaurante
-// na web e publica uma demonstração com os pratos e preços dele. Quando a pessoa responder, recebe o
-// link do cardápio DELA. Se não achar (ou ainda não estiver pronto), vai o exemplo do mesmo tipo.
-const demosLigadas = () =>
-  config.demos?.ativa !== false && (config.ia?.provedor || "assinatura") === "assinatura" && Boolean(config.github?.token);
-// lead pode ser abordado: já tem demonstração (sua lista), ou o bot já tentou montar uma
-const demoResolvida = (l) => !demosLigadas() || Boolean(l.demo) || Boolean(E.estadoAtual().demos?.[E.soDigitos(l.telefone)]);
-const MIN_ITENS_DEMO = 5;
+// ---------- prévia do site de cada lead (sem IA, zero tokens) ----------
+// Antes de abordar, o bot monta o site de demonstração da empresa (nome, cidade, WhatsApp, Instagram e
+// textos-modelo do ramo) e publica no GitHub. A primeira mensagem já leva o link da prévia.
+const demosLigadas = () => config.demos?.ativa !== false && Boolean(config.github?.token);
+const ESPERA_PUBLICAR = (config.demos?.espera_publicar_seg ?? 240) * 1000; // o GitHub Pages leva uns minutos para pôr no ar
+function previaPronta(l) {
+  if (!demosLigadas() || l.demo) return true;
+  const d = E.estadoAtual().demos?.[E.soDigitos(l.telefone)];
+  if (!d) return false;
+  return !d.url || Date.now() - new Date(d.em).getTime() > ESPERA_PUBLICAR; // sem url = falhou: vai sem link
+}
 
-async function montarDemo(lead) {
+async function montarPrevias(leads) {
   const est = E.estadoAtual();
   est.demos ??= {};
-  const tel = E.soDigitos(lead.telefone);
-  const leitura = await pesquisarCardapio(config, lead);
-  const dossie = leitura.dossie && Object.keys(leitura.dossie).length ? leitura.dossie : undefined;
-  const registro = (r) => {
-    est.demos[tel] = { ...r, dossie, em: new Date().toISOString() };
-    const c = E.contato(tel); // já abordado: o dossiê passa a valer na conversa
-    if (c && dossie && !c.lead.dossie) c.lead.dossie = dossie;
-    E.salvar();
-  };
-  const itens = leitura.categorias.reduce((n, c) => n + c.itens.length, 0);
-  if (itens < MIN_ITENS_DEMO) {
-    registro({ achou: false });
-    E.log(`[${lead.nome}] cardápio não encontrado na web: vai com o exemplo de ${lead.nicho || "restaurante"}`);
-    return;
+  const reservados = new Set();
+  const arquivos = [];
+  const feitos = [];
+  for (const lead of leads) {
+    const slug = await GH.slugLivreSite(config, lead.nome, lead.cidade, reservados);
+    reservados.add(slug);
+    const site = siteDemo(lead, slug, config.vendedor);
+    arquivos.push({ caminho: `sites/${slug}.json`, texto: JSON.stringify(site, null, 2) + "\n" });
+    feitos.push({ lead, slug });
   }
-  const slug = await GH.slugLivre(config, lead.nome, lead.cidade);
-  const { novo, resumo } = juntar(cardapioNovo(slug, lead), leitura, [], slug);
-  const problemas = validar(novo);
-  if (!novo.categorias.length || problemas.length) {
-    registro({ achou: false });
-    E.log(`[${lead.nome}] demonstração inválida (${problemas.join("; ")}): vai com o exemplo`);
-    return;
+  await GH.gravarVarios(config, arquivos, `prévias de site: ${feitos.map((f) => f.slug).join(", ")}`.slice(0, 190));
+  const em = new Date().toISOString();
+  for (const { lead, slug } of feitos) {
+    est.demos[E.soDigitos(lead.telefone)] = { achou: true, tipo: "site", slug, url: urlDoSite(config, slug), em };
+    E.log(`[${lead.nome}] prévia do site montada: ${urlDoSite(config, slug)}`);
   }
-  await GH.gravarVarios(config, [{ caminho: `restaurantes/${slug}.json`, texto: JSON.stringify(novo, null, 2) + "\n" }], `${slug}: demonstração montada pela busca (${resumo.join(", ")})`);
-  const url = GH.urlDoCardapio(config, slug);
-  registro({ achou: true, slug, url });
-  const c = E.contato(tel); // já abordado: a partir de agora o link dele é o cardápio dele
-  if (c && !c.lead.demo && !c.cliente) {
-    c.lead.demo = url;
-    c.demo_slug = slug;
-    E.salvar();
-  }
-  E.log(`[${lead.nome}] demonstração montada: ${resumo.join(", ")} → ${GH.urlDoCardapio(config, slug)}`);
+  E.salvar();
 }
 
 async function vigiarDemos() {
   if (!demosLigadas()) {
-    E.log("Demonstração automática desligada (precisa do Claude da assinatura e do GitHub conectado).");
+    E.log("Prévia do site desligada (falta conectar o GitHub): as mensagens saem sem link.");
     return;
   }
-  const porDia = config.demos?.por_dia ?? R.meta;
-  E.log(config.economia?.demo_so_quem_responde !== false
-    ? `Demonstração automática: monta o cardápio real de quem responder (até ${porDia}/dia).`
-    : `Demonstração automática: monta o cardápio real de cada restaurante abordado (até ${porDia}/dia).`);
+  E.log("Prévia do site: o bot monta o site de cada empresa antes de abordar (sem gastar tokens).");
   while (true) {
-    let espera = 60_000;
+    let espera = 45_000;
     try {
       const est = E.estadoAtual();
       est.demos ??= {};
-      const hoje = E.hojeChave(FUSO);
-      const diaDe = (iso) => new Intl.DateTimeFormat("en-CA", { timeZone: FUSO }).format(new Date(iso));
-      const feitasHoje = Object.values(est.demos).filter((d) => d.em && diaDe(d.em) === hoje).length;
-      // primeiro quem já foi abordado (quem respondeu na frente), depois os próximos da fila
-      const ativos = ["abordado", "interessado", "diagnostico", "proposta", "negociacao", "fechamento", "aguardando_pagamento"];
-      const abordados = Object.values(est.contatos || {})
-        .filter((c) => !c.cliente && !c.lead.demo && ativos.includes(c.etapa) && !demoResolvida(c.lead))
-        .sort((a, b) => Boolean(b.ultima_resposta) - Boolean(a.ultima_resposta))
-        .map((c) => c.lead);
-      // economia: só monta para quem respondeu (quem não responde fica com o exemplo, que não custa nada)
-      const soQuemResponde = config.economia?.demo_so_quem_responde !== false;
-      const fila = soQuemResponde
-        ? Object.values(est.contatos || {}).filter((c) => c.ultima_resposta && !c.cliente && !c.lead.demo && ativos.includes(c.etapa) && !demoResolvida(c.lead)).map((c) => c.lead).slice(0, 1)
-        : [...abordados, ...E.proximosLeads().filter((l) => !demoResolvida(l))].slice(0, 1);
-      if (feitasHoje >= porDia) espera = 30 * 60_000;
-      else if (fila.length) {
-        const lead = fila[0];
-        try {
-          await montarDemo(lead);
-        } catch (e) {
-          if (/limite do seu plano/.test(e.message)) {
-            E.log("Limite do plano Claude: pauso as demonstrações por 1 hora.");
-            espera = 60 * 60_000;
-          } else {
-            // não trava a fila: marca como tentada e segue com o exemplo
-            est.demos[E.soDigitos(lead.telefone)] = { achou: false, erro: e.message.slice(0, 120), em: new Date().toISOString() };
-            E.salvar();
-            E.log(`[${lead.nome}] não consegui montar a demonstração: ${e.message}`);
-          }
-        }
-        if (espera === 60_000) espera = aleatorio(20, 60) * 1000;
-      } else espera = 5 * 60_000;
+      const fila = E.proximosLeads().filter(leadDeSite);
+      const tem = (l) => est.demos[E.soDigitos(l.telefone)] || l.demo;
+      const prontas = fila.filter(tem).length;
+      const faltam = fila.filter((l) => !tem(l));
+      // mantém umas 8 prévias à frente dos envios; monta em lotes (um commit só)
+      if (prontas < 8 && faltam.length) await montarPrevias(faltam.slice(0, 10));
+      else espera = 2 * 60_000;
     } catch (e) {
-      E.log("Erro nas demonstrações:", e.message);
+      E.log("Erro ao montar as prévias de site:", e.message);
+      espera = 10 * 60_000;
+      if (/token|permiss/i.test(e.message)) {
+        // sem acesso ao GitHub: marca a fila para sair sem link, em vez de travar
+        const est = E.estadoAtual();
+        for (const l of E.proximosLeads().filter(leadDeSite).slice(0, 10)) est.demos[E.soDigitos(l.telefone)] ??= { achou: false, erro: e.message.slice(0, 120), em: new Date().toISOString() };
+        E.salvar();
+      }
     }
     await new Promise((r) => setTimeout(r, espera));
   }
@@ -509,12 +497,14 @@ async function responder(tel) {
   if (!c || ["humano", "optout", "sem_whatsapp"].includes(c.etapa)) return;
   ocupados.add(tel);
   try {
-    if (c.etapa === "cliente") {
+    if (c.etapa === "cliente" && c.cliente?.tipo === "site") {
+      await atenderSite(c);
+    } else if (c.etapa === "cliente") {
       await atenderCliente(c);
     } else if (c.link_enviado_em && CK.caktoConfigurada(config) && CK.parecePagamento(ultimaDoCliente(c))) {
       await clienteDizQuePagou(c);
     } else {
-      const d = await decidir({ config, estrategia: E.carregarEstrategia(), contato: c, tarefa: "resposta", aprendizado: textoAprendizado(c.lead.nicho) });
+      const d = await decidir({ config: cfgDe(c), estrategia: roteiroDe(c), contato: c, tarefa: "resposta", aprendizado: textoAprendizado(c.lead.nicho) });
       await executar(c, d);
     }
   } catch (e) {
@@ -571,6 +561,29 @@ async function aoReceber({ messages, type }) {
     setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(3000, 25000));
     if (c.etapa !== "cliente") await conferirReclamacao(c, texto);
 
+    // cliente de site: guarda fotos/logo/documentos e atualiza o site depois que ele terminar de mandar
+    if (c.etapa === "cliente" && c.cliente?.tipo === "site") {
+      let midia = false;
+      if (temMidia(m)) {
+        try {
+          const arq = await salvarMidia(Baileys, sock, m, pastaMidia(c));
+          if (arq) {
+            (c.material ??= []).push({ arquivo: arq, legenda: legendaDa(m) });
+            midia = true;
+          }
+        } catch (e) {
+          E.log(`[${c.lead.nome}] não consegui baixar o arquivo:`, e.message);
+        }
+      }
+      E.salvar();
+      // "pronto" que chega enquanto monto (ou logo depois): não precisa de outra resposta
+      if (!midia && PRONTO.test(texto) && texto.length < 30 && !c.material?.length && (ocupados.has(tel) || Date.now() - new Date(c.cliente.publicado_em || 0).getTime() < 15 * 60_000)) continue;
+      clearTimeout(esperas.get(tel));
+      const ms = PRONTO.test(texto) ? 3000 : midia ? 90_000 : L.espera_antes_de_responder_seg * 1000;
+      esperas.set(tel, setTimeout(() => responder(tel), ms));
+      continue;
+    }
+
     // material do cardápio: fotos, PDF ou link (o bot monta sozinho)
     if (aceitaMaterial(c)) {
       let recebeu = false;
@@ -612,7 +625,7 @@ async function aoReceber({ messages, type }) {
       esperas.set(tel, setTimeout(() => clienteDizQuePagou(c).catch((e) => E.log("Erro ao conferir pagamento:", e.message)), 5000));
       continue;
     }
-    if (c.etapa !== "cliente" && pareceOptout(texto)) {
+    if (c.etapa !== "cliente" && pareceOptout(texto, produtoDe(c))) {
       clearTimeout(esperas.get(tel));
       const despedida = "Tudo bem, desculpe o incômodo! Não vou mais te mandar mensagens. Sucesso para vocês.";
       await enviar(c.jid, [despedida]);
@@ -732,10 +745,136 @@ async function publicar(c) {
   await avisarDono(`✏️ ${c.lead.nome} mudou o cardápio:\n• ${resumo.join("\n• ")}\n${url}`);
 }
 
+// ---------- clientes de site (depois do pagamento) ----------
+const reais = (v) => `R$ ${Number(v).toFixed(2).replace(".", ",")}`;
+const slugDoSite = (url) => (url && /\/s\/[^/]+/.test(url) ? new URL(url).pathname.split("/").filter(Boolean).pop() : null);
+
+async function ativarClienteSite(c, { valorPago = null, entrada = null } = {}) {
+  const of = config.oferta || {};
+  const metade = of.valor_metade || 148.5;
+  const total = of.valor_total || 297;
+  // segunda metade: só no "metade agora, metade depois"
+  let saldo = 0;
+  if (entrada === true) saldo = metade;
+  else if (entrada === false) saldo = 0;
+  else if (valorPago != null) saldo = valorPago >= total - 1 || c.condicao === "metade_do_valor" ? 0 : metade;
+  else saldo = c.condicao === "entrada_50" ? metade : 0;
+  const demo = E.estadoAtual().demos?.[E.soDigitos(c.telefone)];
+  let slug = c.cliente?.slug || demo?.slug || slugDoSite(c.lead.demo);
+  if (!slug && config.github?.token) slug = await GH.slugLivreSite(config, c.lead.nome, c.lead.cidade);
+  c.cliente = {
+    tipo: "site",
+    slug,
+    url: slug ? urlDoSite(config, slug) : "",
+    desde: new Date().toISOString(),
+    pago: valorPago,
+    saldo,
+    saldo_cobrado_em: null,
+  };
+  c.etapa = "cliente";
+  E.salvar();
+  await falar(c, [
+    `Pagamento confirmado, muito obrigado pela confiança! Agora vou deixar o site da empresa completo, com a cara de vocês.`,
+    "Me mande por aqui, no seu tempo:\n" +
+      "• O logo da empresa\n" +
+      "• Fotos do trabalho, do local ou da equipe (quanto mais, melhor)\n" +
+      "• Os serviços ou produtos que vocês oferecem (se puder, com uma frase sobre cada)\n" +
+      "• Um pouco da história da empresa e o que vocês têm de diferente\n" +
+      "• Endereço e horário de atendimento\n" +
+      "• Instagram e e-mail, se tiverem",
+    'Pode mandar em várias mensagens. Quando terminar, escreva "pronto" que eu monto e te mando o link.',
+  ]);
+  E.log(`[${c.lead.nome}] virou cliente de site (${slug || "sem slug"}), saldo ${reais(saldo)}`);
+  await avisarDono(`💰 ${c.lead.nome} fechou o site${valorPago ? ` (${reais(valorPago)})` : ""}${saldo ? `, falta a segunda metade (${reais(saldo)}) na entrega` : ""}. O bot já pediu o material.\n${c.cliente.url}`);
+  aprender(c, "ganho");
+}
+
+async function atenderSite(c) {
+  const cl = c.cliente;
+  const of = config.oferta || {};
+  if (cl.saldo > 0 && cl.saldo_cobrado_em && CK.parecePagamento(ultimaDoCliente(c))) {
+    if (CK.caktoConfigurada(config)) await conferirPagamentos().catch((e) => E.log("Erro ao consultar a Cakto:", e.message));
+    if (!(c.cliente.saldo > 0)) return; // achou e já agradeceu
+    await falar(c, ["Obrigado! Assim que o pagamento aparecer aqui eu te confirmo."]);
+    return avisarDono(`🧾 ${c.lead.nome} disse que pagou a segunda metade (${reais(cl.saldo)}). Se confirmar por fora, mande: pago ${E.soDigitos(c.jid)}`);
+  }
+  if (!config.github?.token || !cl.slug) {
+    await falar(c, ["Recebi, obrigado! Já vou preparar e te mando por aqui."]);
+    return passarClienteParaHumano(c, "Falta conectar o GitHub para o bot publicar o site sozinho (rode o Instalar de novo).");
+  }
+  const arquivos = (c.material || []).filter((a) => fs.existsSync(a.arquivo));
+  const lido = await GH.lerSiteSeExistir(config, cl.slug);
+  const site = lido?.json || siteDemo(c.lead, cl.slug, config.vendedor);
+  if (arquivos.length) await falar(c, [sorteio(["Recebi! Já estou montando o site, te mando o link em alguns minutos.", "Chegou tudo aqui. Montando o site, já te mando o link.", "Perfeito, recebi. Vou atualizar o site e em alguns minutos te mando."])]);
+  const conversa = c.historico.slice(-16).map((m) => `${m.de === "eu" ? "VOCÊ" : "CLIENTE"}: ${m.texto}`).join("\n");
+  c.material = []; // o que chegar enquanto monto entra na próxima rodada
+  E.salvar();
+  let ed;
+  try {
+    ed = await editarSite(config, { site, conversa, arquivos, primeira: Boolean(site.demo), saldo: cl.saldo || 0 });
+  } catch (e) {
+    c.material = [...arquivos, ...(c.material || [])];
+    E.salvar();
+    throw e;
+  }
+  if (ed.acao === "passar_para_humano") {
+    await falar(c, ed.mensagens.slice(0, 2));
+    return passarClienteParaHumano(c, ed.resumo_para_dono || `Última mensagem: "${ultimaDoCliente(c)}"`);
+  }
+  if (!ed.publicar) {
+    await falar(c, ed.mensagens.slice(0, 3));
+    if (ed.aprovado && cl.publicado_em) await cobrarSaldo(c);
+    return;
+  }
+
+  const { novo, fotos } = aplicarEdicao(site, ed, arquivos);
+  const primeiraVersao = Boolean(site.demo);
+  novo.demo = false;
+  const commit = await GH.gravarVarios(
+    config,
+    [{ caminho: `sites/${cl.slug}.json`, texto: JSON.stringify(novo, null, 2) + "\n" }, ...fotos],
+    `${cl.slug}: site ${primeiraVersao ? "montado" : "atualizado"} pelo WhatsApp`,
+  );
+  cl.publicado_em = new Date().toISOString();
+  E.salvar();
+  E.log(`[${c.lead.nome}] site ${primeiraVersao ? "montado" : "atualizado"} (${fotos.length} foto(s))`);
+  const ok = await GH.esperarPublicacao(config, commit);
+  if (ok === false) {
+    await falar(c, ["Deu um problema para publicar, já estou vendo e te aviso por aqui."]);
+    return passarClienteParaHumano(c, "A publicação do site no GitHub falhou. Veja a aba Actions do repositório.");
+  }
+  const msgs = [`${ok ? "O site já está no ar" : "Enviei. Em 2 ou 3 minutos o site aparece aqui"}: ${cl.url}`, ...ed.mensagens.slice(0, 2)];
+  await falar(c, msgs);
+  if (ed.aprovado) await cobrarSaldo(c);
+  await avisarDono(`🌐 Site da ${c.lead.nome} ${primeiraVersao ? "montado com o material do cliente" : "atualizado"}: ${cl.url}`);
+}
+
+// Segunda metade: cobrada quando o cliente aprova o site pronto.
+async function cobrarSaldo(c) {
+  const cl = c.cliente;
+  const link = config.oferta?.link_metade;
+  if (!(cl.saldo > 0) || cl.saldo_cobrado_em || !link) return;
+  await falar(c, [`Para finalizar, a segunda metade (${reais(cl.saldo)}) é por este link: ${link}`, "É só pagar por Pix ou cartão. Depois disso, sempre que precisar ajustar algo, é só me chamar aqui."]);
+  cl.saldo_cobrado_em = new Date().toISOString();
+  c.link_enviado_em = cl.saldo_cobrado_em;
+  E.salvar();
+  await avisarDono(`💳 ${c.lead.nome} aprovou o site. Segunda metade cobrada (${reais(cl.saldo)}): ${cl.url}`);
+}
+
+async function saldoPago(c, valor) {
+  const cl = c.cliente;
+  cl.saldo = 0;
+  cl.quitado_em = new Date().toISOString();
+  E.salvar();
+  await falar(c, ["Pagamento da segunda metade confirmado, muito obrigado! O site está quitado. Sempre que precisar ajustar algo, é só me chamar aqui."]);
+  await avisarDono(`💰 ${c.lead.nome} pagou a segunda metade${valor ? ` (${reais(valor)})` : ""}. Site quitado: ${cl.url}`);
+}
+
 // ---------- seus comandos ----------
 const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos)\b/i;
 const AJUDA = `Comandos (mande para este número):
-• pago 19999999999 → o restaurante pagou: o bot confirma WhatsApp e mesas, ativa o cardápio e passa a atender as mudanças. Se o lead não tinha link de demonstração: pago 19999999999 nome-do-cardapio
+• pago 19999999999 → a empresa pagou o site: o bot pede o material e monta o site (escreva "pago 19999999999 entrada" se foi só a metade). Se ela já é cliente, registra a segunda metade
+• (cardápio) pago 19999999999 → o restaurante pagou: o bot confirma WhatsApp e mesas, ativa o cardápio e passa a atender as mudanças. Se o lead não tinha link de demonstração: pago 19999999999 nome-do-cardapio
 • parar 19999999999 → o bot para de responder esse contato
 • voltar 19999999999 → o bot volta a responder esse contato`;
 
@@ -784,6 +923,19 @@ async function comandoDoDono(texto) {
     return responderDono(`${cmd === "parar" ? "⏸️ Bot parado" : "▶️ Bot de volta"} para ${c.lead.nome}.`);
   }
 
+  // pago (site): primeira vez ativa; se já é cliente com segunda metade pendente, dá baixa
+  if (c && produtoDe(c) === "site") {
+    if (c.cliente?.tipo === "site") {
+      if (c.cliente.saldo > 0) {
+        await saldoPago(c, null);
+        return responderDono(`✅ Segunda metade de ${c.lead.nome} registrada. Site quitado.`);
+      }
+      return responderDono(`${c.lead.nome} já é cliente e não tem nada pendente.`);
+    }
+    const entrada = /\bentrada|metade\b/i.test(resto) ? true : /\b(total|integral|tudo)\b/i.test(resto) ? false : null;
+    await ativarClienteSite(c, { entrada });
+    return responderDono(`✅ ${c.lead.nome} agora é cliente de site${c.cliente.saldo ? ` (falta a segunda metade: ${reais(c.cliente.saldo)})` : ""}. O bot já pediu o material.\n${c.cliente.url}`);
+  }
   // pago
   if (!config.github?.token) return responderDono("Falta conectar o GitHub (token) para eu editar os cardápios. Rode o instalador de novo.");
   if (!c && !slugDado) return responderDono(`Não achei o contato ${numero || "(sem número)"}. Mande: pago 19999999999 nome-do-cardapio`);
@@ -850,7 +1002,8 @@ const URL_CLIENTE = /https?:\/\/[^\s]+/gi;
 
 // Quem pode mandar material: cliente que pagou, ou restaurante interessado ainda sem demonstração própria.
 const aceitaMaterial = (c) =>
-  c.etapa === "cliente" || (!c.cliente && !["optout", "humano", "sem_whatsapp", "perdido"].includes(c.etapa) && c.ultima_resposta);
+  c.cliente?.tipo !== "site" &&
+  (c.etapa === "cliente" || (produtoDe(c) === "cardapio" && !c.cliente && !["optout", "humano", "sem_whatsapp", "perdido"].includes(c.etapa) && c.ultima_resposta));
 
 function agendarMaterial(c, ms) {
   const tel = E.soDigitos(c.telefone);
@@ -940,7 +1093,9 @@ async function processarMaterial(c) {
 
 // ---------- pagamentos (Cakto) ----------
 const aguardandoPagamento = () =>
-  Object.values(E.estadoAtual().contatos).filter((c) => c.link_enviado_em && !c.cliente && c.etapa !== "optout");
+  Object.values(E.estadoAtual().contatos).filter(
+    (c) => (c.link_enviado_em && !c.cliente && c.etapa !== "optout") || (c.cliente?.tipo === "site" && c.cliente.saldo > 0 && c.cliente.saldo_cobrado_em),
+  );
 
 let vigiando = false;
 // Confere os pedidos pagos e ativa quem pagou. Devolve os pedidos novos que não casaram com ninguém.
@@ -966,7 +1121,8 @@ async function conferirPagamentos() {
       if (!c) { sobras.push(p); continue; }
       est.cakto.vistos.push(id);
       E.salvar();
-      await pagamentoIdentificado(c, p);
+      if (c.cliente?.tipo === "site") await saldoPago(c, CK.valorDoPedido(p));
+      else await pagamentoIdentificado(c, p);
     }
     return sobras;
   } finally {
@@ -976,6 +1132,10 @@ async function conferirPagamentos() {
 
 async function pagamentoIdentificado(c, p) {
   E.log(`[${c.lead.nome}] pagamento identificado na Cakto: ${CK.descrever(p)}`);
+  if (produtoDe(c) === "site") {
+    c.pagamento = { em: new Date().toISOString(), pedido: CK.idDoPedido(p) };
+    return ativarClienteSite(c, { valorPago: CK.valorDoPedido(p) });
+  }
   const slug = slugDoLead(c);
   c.pagamento = { em: new Date().toISOString(), pedido: CK.idDoPedido(p) };
   let json = null;
@@ -1009,8 +1169,10 @@ async function clienteDizQuePagou(c) {
     c.avisado_paguei = true;
     c.etapa = c.etapa === "humano" ? "humano" : "aguardando_pagamento";
     await falar(c, [
-      "Obrigado! 🙌 Assim que o pagamento aparecer aqui eu já ativo o cardápio de vocês e te aviso.",
-      "No cartão e no Pix costuma ser na hora; boleto pode levar até 2 dias úteis.",
+      produtoDe(c) === "site"
+        ? "Obrigado! Assim que o pagamento aparecer aqui eu te confirmo e já começo o site de vocês."
+        : "Obrigado! 🙌 Assim que o pagamento aparecer aqui eu já ativo o cardápio de vocês e te aviso.",
+      "No cartão e no Pix costuma ser na hora.",
     ]);
   }
   const extra = sobras.length

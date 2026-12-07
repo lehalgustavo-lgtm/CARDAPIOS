@@ -1,5 +1,20 @@
 {
-  "oferta": {
+  "site": {
+    "produto": "Site profissional completo para empresas",
+    "inclui": "site completo da empresa com logo, cores, textos sobre a empresa, serviços com descrição, fotos, perguntas frequentes, endereço com mapa, horários, Instagram e botão de WhatsApp; funciona no celular e no computador; preparado para o Google; hospedagem incluída sem mensalidade",
+    "preco": "R$ 297, pagamento único (sem mensalidade)",
+    "link_pagamento": "https://pay.cakto.com.br/g3qm7uw_1426181",
+    "facilidade": "metade antes e metade depois: R$ 148,50 de entrada para começar e R$ 148,50 quando o site estiver pronto e aprovado (link_metade nas duas vezes; a segunda o sistema manda na hora certa)",
+    "link_metade": "https://pay.cakto.com.br/ar4qfme",
+    "ultima_oferta": "só depois de recusa clara por preço, uma única vez: o site completo por R$ 148,50 no total, pagamento único (link_metade)",
+    "valor_metade": 148.5,
+    "valor_total": 297,
+    "formas_pagamento": "pelo link de pagamento, por Pix ou cartão de crédito",
+    "prazo": "fica pronto no mesmo dia em que o cliente manda as informações e fotos",
+    "ajustes": "textos, fotos e informações ajustados por mensagem no WhatsApp até o cliente ficar satisfeito, sem custo extra",
+    "nao_incluso": "domínio próprio (.com.br), e-mail profissional, loja virtual, várias páginas, sistema de agendamento (passar para humano)"
+  },
+  "cardapio": {
     "produto": "Cardápio digital por QR code (Mesa Digital)",
     "pacotes": [
       {
@@ -16,9 +31,5 @@
     "garantia": "7 dias de garantia: se não gostar nos primeiros 7 dias, devolvemos o valor pago",
     "prazo": "o cardápio fica pronto no mesmo dia, assim que o restaurante manda o cardápio dele (fotos, PDF ou link)",
     "suporte": "mudanças de preço, pratos, fotos e horários sempre que pedirem, por mensagem no WhatsApp, sem custo extra"
-  },
-  "mensagens": {
-    "followup": "Oi! Conseguiu dar uma olhada no cardápio digital que montei para a {empresa}? || É só abrir o link no celular e tocar num prato para ver como o cliente pede. Se não for o momento, sem problemas 🙂"
-  },
-  "portfolio_url": "https://lehalgustavo-lgtm.github.io/CARDAPIOS/exemplo-cantina/"
+  }
 }

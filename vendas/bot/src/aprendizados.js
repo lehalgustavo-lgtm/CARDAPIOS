@@ -41,6 +41,10 @@ async function claudeJson(config, Esquema, sistema, pedido, { ferramentas = "", 
   return ok.data;
 }
 
+// As lições não podem inventar condições: só as que existem na oferta.
+const REGRA = (config) =>
+  `Regras: as únicas condições comerciais que existem são as da oferta (${[config.oferta?.preco, config.oferta?.facilidade, config.oferta?.ultima_oferta].filter(Boolean).join("; ")}). NUNCA sugira outro desconto, teste grátis, brinde, parcelamento ou qualquer condição ou função que não exista`;
+
 // ---------- 1. lições de cada conversa ----------
 const Licao = z.object({
   licoes: z.array(z.string()).describe("1 ou 2 lições práticas e específicas (até 30 palavras cada), escritas como instrução para o próximo vendedor."),
@@ -53,7 +57,7 @@ export async function aprenderComConversa(config, c, resultado) {
     config,
     Licao,
     "Você é um treinador de vendas consultivas. Analisa conversas de WhatsApp e tira lições práticas e honestas.",
-    `Produto: cardápio digital por QR code para restaurantes, R$ 49,90/mês.
+    `Produto: ${c.produto === "cardapio" ? "cardápio digital por QR code para restaurantes, R$ 49,90/mês" : `${config.oferta?.produto || "site profissional"}, ${config.oferta?.preco || ""}`}.
 Tipo de negócio do cliente: ${c.lead.nicho || "restaurante"}
 Resultado: ${resultado === "ganho" ? "VENDEU (o cliente pagou)" : "NÃO vendeu (o cliente recusou ou sumiu)"}
 
@@ -63,7 +67,7 @@ ${conversa}
 
 ${resultado === "ganho" ? "O que o vendedor fez que levou à venda e deve ser repetido?" : "Em que momento a venda se perdeu e o que o vendedor deveria ter feito diferente? (Se o cliente simplesmente não tinha perfil, diga como perceber isso mais cedo.)"}
 Seja específico (cite o tipo de frase ou o momento), nada genérico como "seja simpático".
-Regras: o preço é fixo (R$ 49,90/mês, sem taxa). As únicas condições que existem são: sem fidelidade, 7 dias de garantia, pronto no mesmo dia, Pix ou cartão. NUNCA sugira desconto, teste grátis, mês grátis ou qualquer outra condição ou função que não exista; as lições são sobre COMO conversar.`,
+${REGRA(config)}; as lições são sobre COMO conversar.`,
   );
   const a = ler();
   for (const l of licoes.slice(0, 2)) a.licoes.push({ resultado, nicho: c.lead.nicho || "", licao: l.trim(), em: new Date().toISOString() });
@@ -81,14 +85,14 @@ async function consolidar(config) {
     config,
     Principios,
     "Você é um treinador de vendas. Resume lições de campo em princípios práticos.",
-    `Lições tiradas de conversas reais de venda de cardápio digital para restaurantes (ganho = vendeu, perda = não vendeu):
+    `Lições tiradas de conversas reais de venda (ganho = vendeu, perda = não vendeu):
 ${a.licoes.map((l) => `- [${l.resultado}${l.nicho ? `, ${l.nicho}` : ""}] ${l.licao}`).join("\n")}
 
 Princípios atuais (atualize, junte ou descarte):
 ${a.principios.map((p) => `- ${p}`).join("\n") || "(nenhum)"}
 
 Escreva até 12 princípios práticos (até 30 palavras cada). Dê mais peso ao que se repete e ao que levou a vendas.
-Regras: o preço é fixo (R$ 49,90/mês, sem taxa). As únicas condições que existem são: sem fidelidade, 7 dias de garantia, pronto no mesmo dia, Pix ou cartão. NUNCA sugira desconto, teste grátis, mês grátis ou qualquer outra condição ou função que não exista; as lições são sobre COMO conversar. Descarte lições que contrariem isso.`,
+${REGRA(config)}; as lições são sobre COMO conversar. Descarte lições que contrariem isso.`,
   );
   a.principios = principios.slice(0, 12);
   gravar(a);
@@ -97,20 +101,20 @@ Regras: o preço é fixo (R$ 49,90/mês, sem taxa). As únicas condições que e
 
 // ---------- 2. estudo diário na internet ----------
 const TEMAS = [
-  "principais objeções de donos de restaurantes pequenos no Brasil a cardápio digital por QR code e como responder",
-  "como donos de restaurante decidem comprar tecnologia: medos, prioridades e o que os convence",
+  "por que pequenas empresas no Brasil ainda não têm site e quais objeções os donos têm para contratar um",
+  "argumentos que convencem o dono de pequena empresa a investir em site: credibilidade, Google, clientes que pesquisam antes de comprar",
   "técnicas de venda consultiva pelo WhatsApp para pequenos empresários (abertura, perguntas, fechamento)",
-  "problemas do horário de pico em bares e restaurantes: demora para pedir, garçom sobrecarregado, erros de pedido",
-  "como o cliente de restaurante se sente com cardápio por QR code: o que gosta e o que reclama",
-  "custos e dores de cardápio impresso para restaurantes: reimpressão, preços desatualizados",
-  "follow-up de vendas: como retomar contato sem ser chato, com exemplos",
+  "como chegar ao dono ou responsável quando quem atende o WhatsApp é um funcionário",
+  "como responder 'já tenho Instagram, não preciso de site' em vendas para pequenas empresas",
   "como contornar 'vou pensar' e 'está caro' em vendas para pequenos negócios",
-  "pizzarias e hamburguerias: rotina, gargalos de atendimento e o que valorizam",
-  "bares e botecos: rotina, rodadas, comandas e como aumentar o consumo por mesa",
-  "cafeterias e açaiterias: fila no balcão, autoatendimento e ticket",
-  "restaurantes de comida japonesa e rodízios: dinâmica de pedidos na mesa",
+  "negociação: ancoragem de preço, facilidade de pagamento e última oferta sem desvalorizar o produto",
+  "follow-up de vendas: como retomar contato sem ser chato, com exemplos",
+  "como valorizar o trabalho do cliente na abordagem de vendas sem parecer bajulação",
+  "comportamento do consumidor brasileiro: pesquisa no Google antes de contratar serviços locais",
+  "barbearias, salões e clínicas de estética: como conseguem clientes e o que valorizam na divulgação",
+  "oficinas, prestadores de serviço e profissionais liberais: como conseguem clientes pela internet",
   "gatilhos de persuasão éticos em vendas B2B pequenas: reciprocidade, compromisso, prova",
-  "como pequenos restaurantes usam o WhatsApp no dia a dia e o que os incomoda",
+  "como pequenas empresas usam o WhatsApp no dia a dia e o que as incomoda em abordagens de venda",
 ];
 const Estudo = z.object({
   ideias: z
@@ -124,13 +128,13 @@ export async function estudarUmTema(config) {
   const { ideias } = await claudeJson(
     config,
     Estudo,
-    "Você pesquisa na internet para treinar um vendedor de cardápio digital para restaurantes no Brasil. Só registra o que leu em fontes reais.",
+    "Você pesquisa na internet para treinar um vendedor de sites para pequenas empresas no Brasil. Só registra o que leu em fontes reais.",
     `Tema de estudo de hoje: ${tema}
 
-Pesquise na web (procure fontes brasileiras: Abrasel, Sebrae, blogs do setor de food service, sites de vendas) e leia pelo menos 3 páginas.
-Depois escreva de 3 a 5 ideias PRÁTICAS para um vendedor usar no WhatsApp com donos de restaurante: o que dizer, que pergunta fazer, que medo tratar.
+Pesquise na web (procure fontes brasileiras: Sebrae, blogs de marketing e vendas para pequenas empresas) e leia pelo menos 3 páginas.
+Depois escreva de 3 a 5 ideias PRÁTICAS para um vendedor usar no WhatsApp com donos de pequenas empresas: o que dizer, que pergunta fazer, que medo tratar.
 Regras: nada inventado; nenhuma promessa de resultado em porcentagem; cada ideia com a fonte.
-O produto tem preço fixo (R$ 49,90/mês): não sugira desconto, teste grátis nem condição especial.`,
+O produto tem preço e condições fixos (os da oferta): não sugira outros descontos, teste grátis nem condição especial.`,
     { ferramentas: "WebSearch,WebFetch", limiteMs: 12 * 60_000 },
   );
   for (const i of ideias.slice(0, 5)) a.estudos.push({ tema, ideia: i.ideia.trim(), fonte: i.fonte, em: new Date().toISOString() });

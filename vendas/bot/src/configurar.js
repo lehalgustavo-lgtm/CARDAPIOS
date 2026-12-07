@@ -12,7 +12,9 @@ const base = {
   ...exemplo,
   ...atual,
   vendedor: { ...exemplo.vendedor, ...(atual.vendedor || {}) },
-  oferta: { ...exemplo.oferta, link_pagamento: atual.oferta?.link_pagamento || exemplo.oferta.link_pagamento },
+  // oferta e links de pagamento vêm sempre do pacote (sites); a de cardápio fica para as conversas antigas
+  oferta: { ...exemplo.oferta },
+  oferta_cardapio: { ...exemplo.oferta_cardapio, link_pagamento: atual.oferta_cardapio?.link_pagamento || exemplo.oferta_cardapio.link_pagamento },
   mensagens: exemplo.mensagens,
   limites: { ...exemplo.limites, ...(atual.limites || {}) },
   ia: { ...exemplo.ia, ...(atual.ia || {}) },
@@ -78,8 +80,13 @@ while (E.soDigitos(tel).length < 12) {
 }
 v.whatsapp_dono = E.soDigitos(tel);
 
-console.log(`\nPreço: ${base.oferta.pacotes[0].preco}, ${base.oferta.taxa_criacao}.`);
-base.oferta.link_pagamento = await obrigatoria("Link de pagamento da assinatura", base.oferta.link_pagamento);
+console.log(`\nProduto: ${base.oferta.produto}. Preço: ${base.oferta.preco}.`);
+console.log(`Link do valor integral: ${base.oferta.link_pagamento}\nLink da metade (entrada, segunda parte e última oferta): ${base.oferta.link_metade}`);
+// mudança para sites: tipos de negócio da busca antiga (restaurantes) não valem mais
+if (!base.migrado_sites_v1) {
+  base.busca.nichos = [];
+  base.migrado_sites_v1 = true;
+}
 
 // Ritmo seguro: chaves novas entram; as antigas de horário fixo saem (agora são janelas por fuso).
 for (const k of ["horario_inicio", "horario_fim", "intervalo_max_seg"]) delete base.limites[k];
@@ -92,9 +99,9 @@ if (JSON.stringify(base.limites.dias_semana) === "[1,2,3,4,5]") base.limites.dia
 if (!base.limites.migrado_link_v3) { base.limites.link_na_primeira_mensagem = true; base.limites.migrado_link_v3 = true; }
 base.busca = { ...exemplo.busca, ...(atual.busca || {}) };
 console.log(`
-O bot acha restaurantes pelo Brasil todo e aborda aos poucos, para proteger o número:
+O bot acha empresas sem site pelo Brasil todo e aborda aos poucos, para proteger o número:
 começa com ${base.limites.aquecimento.inicio} por dia e sobe ${base.limites.aquecimento.aumento_por_dia} por dia até a meta.`);
-const lim = await perguntar("Meta de restaurantes novos por dia", String(base.limites.novos_contatos_por_dia > 25 ? base.limites.novos_contatos_por_dia : 50));
+const lim = await perguntar("Meta de empresas novas por dia", String(base.limites.novos_contatos_por_dia > 25 ? base.limites.novos_contatos_por_dia : 50));
 base.limites.novos_contatos_por_dia = Math.max(5, Math.min(60, Number(lim) || 50));
 const numeroNovo = await perguntar("Esse número de WhatsApp é novo (menos de 1 mês de uso)? (s/n)", "s");
 if (/^n/i.test(numeroNovo)) base.limites.aquecimento.inicio = Math.max(base.limites.aquecimento.inicio, 10);

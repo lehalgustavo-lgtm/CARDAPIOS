@@ -21,8 +21,10 @@ export function carregarConfig() {
   return JSON.parse(fs.readFileSync(arq, "utf8"));
 }
 
-export function carregarEstrategia() {
-  return fs.readFileSync(path.join(raiz, "..", "references", "estrategia-negociacao.md"), "utf8");
+// produto "site" (padrão): roteiro de sites; "cardapio": conversas antigas de cardápio digital.
+export function carregarEstrategia(produto = "site") {
+  const arq = produto === "cardapio" ? "estrategia-cardapio.md" : "estrategia-negociacao.md";
+  return fs.readFileSync(path.join(raiz, "..", "references", arq), "utf8");
 }
 
 export const soDigitos = (s) => String(s ?? "").replace(/\D/g, "");

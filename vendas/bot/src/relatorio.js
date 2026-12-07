@@ -51,9 +51,12 @@ try {
 } catch {}
 
 const demos = Object.values(est.demos || {});
-if (demos.length) {
-  const ok = demos.filter((d) => d.achou).length;
-  console.log(`\nDemonstrações montadas com o cardápio real: ${ok} de ${demos.length} restaurantes pesquisados (os outros recebem o exemplo).`);
+const previas = demos.filter((d) => d.tipo === "site" && d.url).length;
+if (previas) console.log(`\nPrévias de site montadas: ${previas}.`);
+const sites = Object.values(est.contatos || {}).filter((c) => c.cliente?.tipo === "site");
+if (sites.length) {
+  console.log(`\n🌐 Sites vendidos: ${sites.length}`);
+  for (const c of sites) console.log(`  • ${c.lead.nome}: ${c.cliente.url}${c.cliente.saldo > 0 ? `  (falta a 2ª metade: R$ ${c.cliente.saldo.toFixed(2).replace(".", ",")}${c.cliente.saldo_cobrado_em ? ", já cobrada" : ", cobra na entrega"})` : "  (quitado)"}`);
 }
 
 try {

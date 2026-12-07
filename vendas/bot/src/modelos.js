@@ -130,3 +130,69 @@ export function followupPronto(config, lead, n = 0, mandouLink = true) {
   const fim = n > 0 ? " Se não for o momento, prometo não insistir." : ` ${saida()}`;
   return [`${abre} ${corpo}${fim}`];
 }
+
+// ---------- sites ----------
+// Pergunta pelo responsável, valoriza o trabalho da empresa e já mostra a prévia do site (sem oferecer "saída").
+export function abordagemSite(config, lead, estrutura, comLink) {
+  const fuso = lead.fuso || config.fuso_horario;
+  const ola = `${saudacao(fuso)} ${maiuscula(apresentacao(config))}.`;
+  const cidade = String(lead.cidade || "").split(/[\/(]/)[0].trim();
+  const g = semPonto(lead.gancho);
+  const elogio = g
+    ? sorteio([
+        `Vi o trabalho de vocês e chamou minha atenção: ${g}.`,
+        `${cidade ? `Pesquisando empresas em ${cidade}, ` : ""}o trabalho de vocês se destacou: ${g}.`,
+        `Dá para ver que vocês fazem um trabalho caprichado: ${g}.`,
+        `Parabéns pelo trabalho de vocês: ${g}.`,
+      ]).replace(/^./, (c) => c.toUpperCase())
+    : sorteio(["Vi o trabalho de vocês e gostei muito do que encontrei.", "Dá para ver que vocês fazem um trabalho caprichado."]);
+  const faco = sorteio([
+    "Eu crio sites profissionais para empresas.",
+    "Eu faço sites profissionais para empresas da região.",
+    "Trabalho criando sites profissionais para empresas.",
+  ]);
+  const valor = sorteio([
+    "Um trabalho desse merece ser encontrado por quem procura no Google.",
+    "Quem faz um trabalho bom assim precisa aparecer para quem pesquisa na internet.",
+    "Hoje quem pesquisa e não encontra um site acaba chamando o concorrente, e vocês merecem esses clientes.",
+    "Notei que vocês ainda não têm um site, e um trabalho desse merece uma vitrine à altura.",
+  ]);
+  const responsavel = sorteio([
+    "Estou falando com o responsável pela empresa?",
+    "Você é o responsável pela empresa?",
+    "Com quem eu falo sobre a divulgação da empresa?",
+    "Posso falar com o responsável pela empresa para mostrar?",
+  ]);
+  const ordem = {
+    0: [ola, faco, elogio, valor],
+    1: [ola, elogio, faco, valor],
+    2: [ola, faco, valor],
+    3: [ola, elogio, valor],
+    4: [ola, faco, elogio],
+    5: [ola, elogio, faco],
+  }[estrutura] ?? [ola, faco, elogio, valor];
+  const b1 = ordem.join(" ");
+  const link = lead.demo;
+  if (!comLink || !link) {
+    return [`${b1} Gostaria de mostrar como ficaria o site de vocês. ${responsavel}`];
+  }
+  const fraseLink = sorteio([
+    `Montei uma prévia do site de vocês, com o nome e o WhatsApp da empresa, para você ver como fica: ${link}`,
+    `Já deixei pronta uma prévia de como ficaria o site de vocês: ${link}`,
+    `Fiz uma prévia do site de vocês para você ver na prática, é só abrir: ${link}`,
+  ]);
+  return [b1, `${fraseLink}\n\n${responsavel}`];
+}
+
+export function followupSite(config, lead, n = 0, mandouLink = true) {
+  const per = periodo(lead.fuso || config.fuso_horario);
+  const abre = sorteio([`${per}!`, "Olá!", `${per}, tudo bem?`]);
+  const corpo = sorteio([
+    ...(mandouLink ? ["Passando para saber se o responsável conseguiu ver a prévia do site que montei para vocês. Eu ajusto tudo com as informações e fotos de vocês, e fica pronto no mesmo dia. Quem é a melhor pessoa para eu conversar?"] : []),
+    "Uma informação que não comentei: o site é pagamento único, sem mensalidade, e eu cuido de tudo. Você é o responsável pela empresa, ou pode me indicar quem é?",
+    "Hoje, quando alguém pesquisa vocês no Google, encontra um site com os serviços e o WhatsApp? Foi por isso que pensei em vocês. Posso mostrar ao responsável como fica?",
+    "Sei que a rotina é corrida, então serei breve: vocês me mandam as fotos e informações e eu deixo o site pronto no mesmo dia. Posso falar com o responsável pela empresa?",
+  ]);
+  const fim = n > 0 ? (mandouLink ? " O link da prévia continua disponível." : "") : "";
+  return [`${abre} ${corpo}${fim}`];
+}

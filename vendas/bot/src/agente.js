@@ -5,7 +5,7 @@
 //   "claude"  -> API do Claude (paga por uso)
 //   "nenhuma" -> o bot não responde sozinho: te avisa e você responde pelo celular
 import { z } from "zod";
-import { abordagemPronta, followupPronto } from "./modelos.js";
+import { abordagemPronta, followupPronto, abordagemSite, followupSite } from "./modelos.js";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -29,6 +29,9 @@ const Decisao = z.object({
   acao: z
     .enum(["nenhuma", "passar_para_humano", "optout", "perdido"])
     .describe("O que o sistema deve fazer depois de enviar."),
+  condicao_pagamento: z
+    .enum(["", "integral", "entrada_50", "metade_do_valor"])
+    .describe("Só quando mandar um link de pagamento de site: integral (R$ 297), entrada_50 (metade agora e metade na entrega) ou metade_do_valor (última oferta, R$ 148,50 no total). Senão, vazio."),
   resumo_para_dono: z
     .string()
     .describe("Se acao = passar_para_humano: contexto para o vendedor humano. Senão, string vazia."),
@@ -71,7 +74,7 @@ function transcricao(c) {
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
 // Todas seguem o mesmo formato claro (quem é + faz cardápio digital + por que eles + pede permissão);
 // muda o jeito de abrir. O bot mede qual gera mais resposta e usa mais a melhor.
-export const ESTRUTURAS_VERSAO = 3;
+export const ESTRUTURAS_VERSAO = 4;
 export const ESTRUTURAS = [
   "apresentação (nome + 'faço cardápios digitais para <tipo de negócio>') → elogio curto e real do gancho → o que o cardápio faz em uma frase → 'posso te mostrar como ficaria o de vocês?'",
   "apresentação (nome + cardápio digital) → por que pensou nessa casa (gancho) → benefício principal do tipo de negócio em uma frase → 'posso te apresentar rapidinho?'",
@@ -331,7 +334,7 @@ export function perguntarIA(config, sis, ped, Esquema) {
 const URL_RE = /https?:\/\/[^\s)>\]"']+/gi;
 const semPontoFinal = (u) => u.replace(/[.,;:!?]+$/, "");
 
-const linksPermitidos = (config, lead) => [config.oferta?.link_pagamento, config.vendedor?.portfolio_url, lead.demo, lead.exemplo, lead.site];
+const linksPermitidos = (config, lead) => [config.oferta?.link_pagamento, config.oferta?.link_metade, config.vendedor?.portfolio_url, lead.demo, lead.exemplo, lead.site];
 
 export function conferirLinks(mensagens, permitidos) {
   const ok = permitidos.filter(Boolean).map((u) => semPontoFinal(String(u)).toLowerCase());
@@ -347,9 +350,19 @@ export function conferirLinks(mensagens, permitidos) {
 function conferir(d, config, contato) {
   conferirLinks(d.mensagens, linksPermitidos(config, contato.lead));
   // No fechamento, o link de pagamento sempre vai, exatamente como está na configuração.
-  const link = config.oferta?.link_pagamento;
-  if (link && d.etapa === "fechamento" && !d.mensagens.some((m) => m.includes(link))) {
-    d.mensagens = [...d.mensagens.slice(0, 2), `A assinatura é por aqui: ${link}`];
+  const integral = config.oferta?.link_pagamento;
+  const metade = config.oferta?.link_metade;
+  if (metade) {
+    // site: o link certo para a condição escolhida
+    if (d.mensagens.some((m) => m.includes(integral))) d.condicao_pagamento = "integral";
+    else if (d.mensagens.some((m) => m.includes(metade)) && !d.condicao_pagamento) d.condicao_pagamento = "entrada_50";
+    if (d.etapa === "fechamento" && !d.mensagens.some((m) => m.includes(integral) || m.includes(metade))) {
+      const cond = d.condicao_pagamento || "entrada_50";
+      d.condicao_pagamento = cond;
+      d.mensagens = [...d.mensagens.slice(0, 2), cond === "integral" ? `O pagamento é por aqui: ${integral}` : `${cond === "entrada_50" ? "A entrada" : "O pagamento"} é por aqui: ${metade}`];
+    }
+  } else if (integral && d.etapa === "fechamento" && !d.mensagens.some((m) => m.includes(integral))) {
+    d.mensagens = [...d.mensagens.slice(0, 2), `A assinatura é por aqui: ${integral}`];
   }
   return d;
 }
@@ -360,9 +373,12 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   // Economia: primeira mensagem e follow-up saem de modelos prontos (zero tokens). O Claude só responde.
   if ((tarefa === "abordagem" || tarefa === "followup") && config.economia?.aberturas_sem_ia !== false) {
     const lead = contato.lead;
+    const ehSite = (contato.produto || "site") === "site";
+    const estr = abertura?.estrutura ?? Math.floor(Math.random() * ESTRUTURAS.length);
+    const mandouLink = contato.historico.some((m) => m.de === "eu" && /https?:\/\//.test(m.texto));
     const mensagens = tarefa === "abordagem"
-      ? abordagemPronta(config, lead, abertura?.estrutura ?? Math.floor(Math.random() * ESTRUTURAS.length), !semLinkNaAbertura(config))
-      : followupPronto(config, lead, contato.followups || 0, contato.historico.some((m) => m.de === "eu" && /https?:\/\//.test(m.texto)));
+      ? (ehSite ? abordagemSite : abordagemPronta)(config, lead, estr, !semLinkNaAbertura(config))
+      : (ehSite ? followupSite : followupPronto)(config, lead, contato.followups || 0, mandouLink);
     const d = { mensagens, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
     if (tarefa === "abordagem" && abertura) d.abertura = abertura;
     return conferir(d, config, contato);
@@ -394,6 +410,8 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
 }
 
 // Opt-out óbvio é tratado sem IA: mais rápido e sem chance de erro.
+// "não tenho interesse" fica de fora na venda de sites: o roteiro faz uma pergunta e, se repetir, encerra.
+const OPTOUT_FORTE = /^\s*(sair|pare|parar|stop|remover|descadastrar|cancelar)\s*[.!]*\s*$|n[ãa]o\s+(me\s+)?(mande|envie|chame)|n[ãa]o\s+quero\s+(mais|receber)|para\s+de\s+(me\s+)?mandar|me\s+tir[ae]\s+da\s+lista|spam/i;
 const OPTOUT = /^\s*(sair|pare|parar|stop|remover|descadastrar|cancelar)\s*[.!]*\s*$|n[ãa]o\s+(me\s+)?(mande|envie|chame)|n[ãa]o\s+tenho\s+interesse|n[ãa]o\s+quero\s+(mais|receber)|para\s+de\s+(me\s+)?mandar|me\s+tir[ae]\s+da\s+lista|spam/i;
 
-export const pareceOptout = (texto) => OPTOUT.test(texto);
+export const pareceOptout = (texto, produto = "cardapio") => (produto === "site" ? OPTOUT_FORTE : OPTOUT).test(texto);

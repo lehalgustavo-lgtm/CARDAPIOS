@@ -10,9 +10,15 @@ const config = E.carregarConfig();
 const arq = fs.existsSync(E.caminho("data", "leads.csv"))
   ? E.caminho("data", "leads.csv")
   : E.caminho("data", "leads.example.csv");
-const [lead] = parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, bom: true });
+const linhas = fs.existsSync(arq) ? parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, bom: true }) : [];
+// ensaio de venda de site: empresa de exemplo com uma prévia de mentira
+const lead = linhas.find((l) => !l.exemplo) || {
+  nome: "Barbearia Navalha de Ouro", telefone: "5519999990000", cidade: "Campinas/SP", nicho: "barbearia",
+  gancho: "nota 4,9 no Google com mais de 300 avaliações", demo: `${String(config.github?.site || "https://exemplo.github.io/CARDAPIOS").replace(/\/$/, "")}/s/exemplo/`,
+};
+lead.demo ||= `${String(config.github?.site || "https://exemplo.github.io/CARDAPIOS").replace(/\/$/, "")}/s/exemplo/`;
 
-const c = { telefone: lead.telefone, lead, etapa: "novo", historico: [], followups: 0 };
+const c = { telefone: lead.telefone, lead, produto: "site", etapa: "novo", historico: [], followups: 0 };
 const registrar = (de, texto) => c.historico.push({ de, texto, em: new Date().toISOString() });
 const io = criarLeitor();
 
@@ -42,7 +48,7 @@ while (!fim()) {
     await vez("followup");
   } else if (texto) {
     registrar("cliente", texto);
-    if (pareceOptout(texto)) {
+    if (pareceOptout(texto, "site")) {
       console.log("\n\x1b[32mBOT:\x1b[0m Tudo bem, desculpe o incômodo! Não vou mais te mandar mensagens. Sucesso para vocês.");
       console.log("\x1b[90m   [opt-out detectado sem IA]\x1b[0m");
       c.etapa = "optout";

@@ -1,4 +1,4 @@
-// Acha restaurantes pelo Brasil todo, sozinho: o Claude da sua assinatura pesquisa na web
+// Acha empresas SEM SITE pelo Brasil todo, sozinho: o Claude da sua assinatura pesquisa na web
 // (Claude Code com busca) e devolve nome, celular/WhatsApp comercial, cidade e um detalhe real.
 // Os achados vão para data/leads-auto.csv; o bot lê esse arquivo junto com o leads.csv.
 import fs from "node:fs";
@@ -6,6 +6,7 @@ import { z } from "zod";
 import { parse } from "csv-parse/sync";
 import * as E from "./estado.js";
 import { rodarClaude } from "./agente.js";
+import { NICHOS_SITE } from "./sites.js";
 
 // [cidade, UF, fuso]. Capitais e cidades grandes e médias de todas as regiões.
 const SP = "America/Sao_Paulo";
@@ -40,23 +41,12 @@ export const CIDADES = [
   ["Macapá", "AP", "America/Belem"], ["Boa Vista", "RR", "America/Boa_Vista"],
 ];
 
-// tipo de negócio -> cardápio de exemplo do mesmo tipo (publicado no site, com faixa de demonstração)
-export const NICHOS = {
-  pizzaria: "exemplo-pizzaria",
-  hamburgueria: "exemplo-hamburgueria",
-  "bar e boteco": "exemplo-boteco",
-  restaurante: "exemplo-cantina",
-  "restaurante japonês": "exemplo-japones",
-  cafeteria: "exemplo-cafeteria",
-  "açaí e sorveteria": "exemplo-acai",
-  churrascaria: "exemplo-churrascaria",
-  lanchonete: "exemplo-lanchonete",
-  "cervejaria e pub": "exemplo-boteco",
-};
+// tipos de negócio pesquisados (cada um tem textos-modelo próprios no site, em sites.js)
+export const NICHOS = Object.fromEntries(Object.keys(NICHOS_SITE).map((n) => [n, n]));
 
 const ARQ_AUTO = E.caminho("data", "leads-auto.csv");
 const ARQ_BUSCA = E.caminho("data", "busca.json");
-export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso"];
+export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto"];
 
 const Achados = z.object({
   leads: z.array(
@@ -65,7 +55,7 @@ const Achados = z.object({
       telefone: z.string().describe("Celular/WhatsApp comercial com DDD, como aparece na fonte."),
       bairro: z.string().optional(),
       instagram: z.string().optional(),
-      site: z.string().optional(),
+      site: z.string().optional().describe("Site próprio, se tiver (deixe vazio se só tem Instagram/Facebook/Google)."),
       gancho: z.string().describe("Um detalhe real e curto (até 15 palavras) para citar na mensagem."),
       fonte: z.string().describe("Link onde o telefone aparece."),
     }),
@@ -96,7 +86,7 @@ const aspas = (v) => {
 };
 
 // Nome comparável: sem acento, sem palavras genéricas ("pizzaria", "bar", "restaurante"...).
-const GENERICAS = /\b(restaurante|pizzaria|pizza|bar|boteco|lanchonete|lanches|hamburgueria|burger|cafeteria|cafe|acai|churrascaria|sushi|temakeria|japones|cozinha|casa|do|da|de|dos|das|e|o|a|the|ltda|me)\b/g;
+const GENERICAS = /\b(restaurante|pizzaria|pizza|bar|boteco|lanchonete|lanches|hamburgueria|burger|cafeteria|cafe|acai|churrascaria|sushi|temakeria|japones|cozinha|casa|barbearia|salao|clinica|studio|estudio|pet|shop|oficina|loja|consultorio|escritorio|academia|do|da|de|dos|das|e|o|a|the|ltda|me)\b/g;
 export const nomeChave = (nome) =>
   String(nome || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(GENERICAS, " ").replace(/\s+/g, " ").trim();
 const cidadeChave = (cidade) => nomeChave(String(cidade || "").split(/[\/(]/)[0]);
@@ -158,14 +148,15 @@ export async function buscarLote(config, quantos = 10) {
   }
   const [cidade, uf, fuso] = alvo.cidade;
   const jaTenho = [...new Set(conhecidos().porCidade[cidadeChave(cidade)] || [])].slice(-120);
-  const pedido = `Ache até ${quantos} estabelecimentos do tipo "${alvo.nicho}" em ${cidade} (${uf}) que tenham salão com mesas e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
+  const pedido = `Ache até ${quantos} empresas do tipo "${alvo.nicho}" em ${cidade} (${uf}) que NÃO TENHAM SITE PRÓPRIO (podem ter só Instagram, Facebook, perfil no Google ou link de agendamento) e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
 
-Procure no Google, Instagram, Facebook, sites próprios, guias locais e apps de delivery. Para cada um:
+Procure no Google Maps/perfil da empresa, Instagram, Facebook e guias locais. Para cada uma:
+- confira que não tem site próprio (o perfil do Google e o Instagram não mostram site, ou o "site" é só Instagram/Linktree/WhatsApp)
 - telefone exatamente como aparece na fonte (só celular com DDD, que começa com 9 depois do DDD)
 - fonte: o link onde esse telefone aparece
-- gancho: um detalhe REAL e curto que dê para elogiar numa mensagem (nota no Google, prato famoso, tempo de casa, ambiente). Nada inventado.
+- gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar numa mensagem (nota no Google, especialidade, tempo de casa, fotos bonitas do trabalho). Nada inventado.
 
-Deixe de fora: redes e franquias grandes, quem já tem cardápio digital com pedido online próprio (Goomer, Anota AI, menu próprio com pedido), lugares fechados definitivamente, e qualquer um em que você não tenha certeza do número. Prefira qualidade a quantidade.${jaTenho.length ? `
+Deixe de fora: redes e franquias grandes, quem já tem site próprio, empresas fechadas definitivamente, e qualquer uma em que você não tenha certeza do número. Prefira qualidade a quantidade.${jaTenho.length ? `
 
 Estes eu JÁ TENHO em ${cidade}: não traga nenhum deles de novo (procure outros):
 ${jaTenho.join("; ")}` : ""}`;
@@ -173,7 +164,7 @@ ${jaTenho.join("; ")}` : ""}`;
     "-p",
     "--output-format", "json",
     "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Achados))),
-    "--system-prompt", "Você é um pesquisador de mercado. Busca dados comerciais públicos de restaurantes na web com precisão e nunca inventa contatos.",
+    "--system-prompt", "Você é um pesquisador de mercado. Busca dados comerciais públicos de pequenas empresas na web com precisão e nunca inventa contatos.",
     "--model", config.busca?.modelo || "haiku",
     "--tools", "WebSearch,WebFetch",
     "--allowedTools", "WebSearch,WebFetch",
@@ -194,11 +185,11 @@ ${jaTenho.join("; ")}` : ""}`;
   if (!ok.success) throw new Error("a busca de leads devolveu dados fora do formato");
 
   const { tels: conhecidosTel, nomes: conhecidosNome } = conhecidos();
-  const exemplo = `${String(config.github?.site || "").replace(/\/$/, "")}/${NICHOS[alvo.nicho]}/`;
   const novas = [];
   for (const l of ok.data.leads) {
     const tel = celular(l.telefone);
     const chave = `${nomeChave(l.nome)}|${cidadeChave(cidade)}`;
+    if (l.site && !/instagram|facebook|linktr|wa\.me|whatsapp|google|ifood/i.test(l.site)) continue; // já tem site
     if (!tel || !l.nome?.trim() || conhecidosTel.has(tel) || (nomeChave(l.nome) && conhecidosNome.has(chave))) continue;
     conhecidosTel.add(tel);
     conhecidosNome.add(chave);
@@ -215,12 +206,19 @@ ${jaTenho.join("; ")}` : ""}`;
       mensagem: "",
       followup: "",
       demo: "",
-      exemplo,
+      exemplo: "",
       fuso,
+      produto: "site",
     };
     novas.push(COLUNAS.map((c) => aspas(linha[c])).join(","));
   }
   if (!fs.existsSync(ARQ_AUTO)) fs.writeFileSync(ARQ_AUTO, COLUNAS.join(",") + "\n");
+  else {
+    // arquivo da versão antiga (sem a coluna "produto"): atualiza o cabeçalho
+    const txt = fs.readFileSync(ARQ_AUTO, "utf8");
+    const [cab] = txt.split("\n", 1);
+    if (cab.trim() !== COLUNAS.join(",")) fs.writeFileSync(ARQ_AUTO, COLUNAS.join(",") + txt.slice(cab.length));
+  }
   if (novas.length) fs.appendFileSync(ARQ_AUTO, novas.join("\n") + "\n");
 
   b.feitos[alvo.k] = new Date().toISOString();

@@ -108,3 +108,25 @@ export async function slugLivre(config, nome, cidade) {
   }
   return `${base}-${Date.now().toString(36)}`;
 }
+
+// ---------- sites (sites/<slug>.json) ----------
+export async function lerSiteSeExistir(config, slug) {
+  try {
+    const d = await chamar(config, "GET", `/repos/${config.github.repo}/contents/sites/${encodeURIComponent(slug)}.json`);
+    return { json: JSON.parse(Buffer.from(d.content, "base64").toString("utf8")), sha: d.sha };
+  } catch (e) {
+    if (/não achei/.test(e.message)) return null;
+    throw e;
+  }
+}
+
+export async function slugLivreSite(config, nome, cidade, reservados = new Set()) {
+  const base = `${nome} ${String(cidade || "").split(/[\/(]/)[0]}`
+    .normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50) || "empresa";
+  for (let i = 0; i < 20; i++) {
+    const slug = i ? `${base}-${i + 1}` : base;
+    if (!reservados.has(slug) && !(await lerSiteSeExistir(config, slug))) return slug;
+  }
+  return `${base}-${Date.now().toString(36)}`;
+}

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import QRCode from "qrcode";
+import { renderSite, validarSite } from "./app/site.js";
 
 const raiz = path.dirname(fileURLToPath(import.meta.url));
 const cfgArq = path.join(raiz, "config.json");
@@ -161,6 +162,28 @@ for (const f of arquivos) {
   } catch (e) {
     falhas++;
     console.error(`✗ ${e.message}`);
+  }
+}
+// Sites das empresas: sites/<slug>.json -> dist/s/<slug>/ (fotos em sites/fotos/<slug>/).
+// Um site com erro é pulado (avisa no log) e não impede os outros de publicar.
+const pastaS = path.join(raiz, "sites");
+if (!pedido && fs.existsSync(pastaS)) {
+  for (const f of fs.readdirSync(pastaS).filter((f) => f.endsWith(".json"))) {
+    try {
+      const s = JSON.parse(fs.readFileSync(path.join(pastaS, f), "utf8"));
+      s.vendedor = s.vendedor ?? config.vendedor;
+      const erros = validarSite(s);
+      if (erros.length) throw new Error(erros.join("; "));
+      const pasta = path.join(raiz, "dist", "s", s.slug);
+      fs.rmSync(pasta, { recursive: true, force: true });
+      fs.mkdirSync(pasta, { recursive: true });
+      const fotos = path.join(pastaS, "fotos", s.slug);
+      if (fs.existsSync(fotos)) fs.cpSync(fotos, path.join(pasta, "fotos"), { recursive: true });
+      fs.writeFileSync(path.join(pasta, "index.html"), renderSite(s, BASE_URL));
+      console.log(`✓ site ${s.slug.padEnd(30)} ${s.demo ? "DEMO " : "FINAL"}  ${BASE_URL}/s/${s.slug}/`);
+    } catch (e) {
+      console.error(`✗ sites/${f}: ${e.message} (pulado)`);
+    }
   }
 }
 // Página raiz vazia: não lista os clientes.
