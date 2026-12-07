@@ -136,7 +136,7 @@ Regras:
     "--output-format", "json",
     "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(LeituraPesquisa))),
     "--system-prompt", "Você pesquisa cardápios de restaurantes brasileiros na web e transcreve com precisão total. Nunca inventa nada.",
-    "--model", config.busca?.modelo || "sonnet",
+    "--model", config.demos?.modelo || "sonnet",
     "--tools", "WebSearch,WebFetch",
     "--allowedTools", "WebSearch,WebFetch",
     "--no-session-persistence",

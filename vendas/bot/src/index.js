@@ -353,7 +353,9 @@ async function vigiarDemos() {
     return;
   }
   const porDia = config.demos?.por_dia ?? R.meta;
-  E.log(`Demonstração automática: monta o cardápio real de cada restaurante abordado (até ${porDia}/dia).`);
+  E.log(config.economia?.demo_so_quem_responde !== false
+    ? `Demonstração automática: monta o cardápio real de quem responder (até ${porDia}/dia).`
+    : `Demonstração automática: monta o cardápio real de cada restaurante abordado (até ${porDia}/dia).`);
   while (true) {
     let espera = 60_000;
     try {
@@ -368,7 +370,11 @@ async function vigiarDemos() {
         .filter((c) => !c.cliente && !c.lead.demo && ativos.includes(c.etapa) && !demoResolvida(c.lead))
         .sort((a, b) => Boolean(b.ultima_resposta) - Boolean(a.ultima_resposta))
         .map((c) => c.lead);
-      const fila = [...abordados, ...E.proximosLeads().filter((l) => !demoResolvida(l))].slice(0, 1);
+      // economia: só monta para quem respondeu (quem não responde fica com o exemplo, que não custa nada)
+      const soQuemResponde = config.economia?.demo_so_quem_responde !== false;
+      const fila = soQuemResponde
+        ? Object.values(est.contatos || {}).filter((c) => c.ultima_resposta && !c.cliente && !c.lead.demo && ativos.includes(c.etapa) && !demoResolvida(c.lead)).map((c) => c.lead).slice(0, 1)
+        : [...abordados, ...E.proximosLeads().filter((l) => !demoResolvida(l))].slice(0, 1);
       if (feitasHoje >= porDia) espera = 30 * 60_000;
       else if (fila.length) {
         const lead = fila[0];

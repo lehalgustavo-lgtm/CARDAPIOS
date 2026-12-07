@@ -139,6 +139,12 @@ Ela tem duas partes: client_id e client_secret (o secret só aparece na criaçã
 // IA: o Claude da sua conta claude.ai, pelo Claude Code (sem Ollama).
 if (!base.ia.provedor || base.ia.provedor === "ollama") base.ia.provedor = "assinatura";
 base.ia.modelo_assinatura ||= "sonnet";
+// economia de tokens (v1): busca de leads no modelo leve; primeira mensagem e follow-up sem IA;
+// demonstração só para quem responde. Para desfazer, mude em config.json.
+if (!base.economia?.migrado_v1) {
+  base.busca.modelo = "haiku";
+  base.economia = { aberturas_sem_ia: true, demo_so_quem_responde: true, ...(base.economia || {}), migrado_v1: true };
+}
 
 fs.writeFileSync(arq, JSON.stringify(base, null, 2));
 console.log(`\nConfiguração salva em ${arq}`);

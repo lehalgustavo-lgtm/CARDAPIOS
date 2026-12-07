@@ -26,7 +26,7 @@ async function claudeJson(config, Esquema, sistema, pedido, { ferramentas = "", 
     "--output-format", "json",
     "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Esquema))),
     "--system-prompt", sistema,
-    "--model", config.ia?.modelo_assinatura || "sonnet",
+    "--model", config.aprendizado?.modelo || "haiku", // lições e estudo: modelo leve, gasta bem menos
     "--tools", ferramentas,
     ...(ferramentas ? ["--allowedTools", ferramentas] : []),
     "--no-session-persistence",

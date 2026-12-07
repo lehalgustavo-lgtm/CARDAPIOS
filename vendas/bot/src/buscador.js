@@ -174,7 +174,7 @@ ${jaTenho.join("; ")}` : ""}`;
     "--output-format", "json",
     "--json-schema", JSON.stringify((({ $schema, ...r }) => r)(z.toJSONSchema(Achados))),
     "--system-prompt", "Você é um pesquisador de mercado. Busca dados comerciais públicos de restaurantes na web com precisão e nunca inventa contatos.",
-    "--model", config.busca?.modelo || "sonnet",
+    "--model", config.busca?.modelo || "haiku",
     "--tools", "WebSearch,WebFetch",
     "--allowedTools", "WebSearch,WebFetch",
     "--no-session-persistence",

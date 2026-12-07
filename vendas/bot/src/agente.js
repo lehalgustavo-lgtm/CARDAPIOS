@@ -5,6 +5,7 @@
 //   "claude"  -> API do Claude (paga por uso)
 //   "nenhuma" -> o bot não responde sozinho: te avisa e você responde pelo celular
 import { z } from "zod";
+import { abordagemPronta, followupPronto } from "./modelos.js";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -70,7 +71,7 @@ function transcricao(c) {
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
 // Todas seguem o mesmo formato claro (quem é + faz cardápio digital + por que eles + pede permissão);
 // muda o jeito de abrir. O bot mede qual gera mais resposta e usa mais a melhor.
-export const ESTRUTURAS_VERSAO = 2;
+export const ESTRUTURAS_VERSAO = 3;
 export const ESTRUTURAS = [
   "apresentação (nome + 'faço cardápios digitais para <tipo de negócio>') → elogio curto e real do gancho → o que o cardápio faz em uma frase → 'posso te mostrar como ficaria o de vocês?'",
   "apresentação (nome + cardápio digital) → por que pensou nessa casa (gancho) → benefício principal do tipo de negócio em uma frase → 'posso te apresentar rapidinho?'",
@@ -356,6 +357,16 @@ function conferir(d, config, contato) {
 export async function decidir({ config, estrategia, contato, tarefa, recentes = [], abertura = null, aprendizado = "" }) {
   const pronta = mensagemPronta(config, contato, tarefa);
   if (pronta) return { mensagens: pronta, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
+  // Economia: primeira mensagem e follow-up saem de modelos prontos (zero tokens). O Claude só responde.
+  if ((tarefa === "abordagem" || tarefa === "followup") && config.economia?.aberturas_sem_ia !== false) {
+    const lead = contato.lead;
+    const mensagens = tarefa === "abordagem"
+      ? abordagemPronta(config, lead, abertura?.estrutura ?? Math.floor(Math.random() * ESTRUTURAS.length), !semLinkNaAbertura(config))
+      : followupPronto(config, lead, contato.followups || 0, contato.historico.some((m) => m.de === "eu" && /https?:\/\//.test(m.texto)));
+    const d = { mensagens, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
+    if (tarefa === "abordagem" && abertura) d.abertura = abertura;
+    return conferir(d, config, contato);
+  }
 
   const provedor = config.ia?.provedor || "assinatura";
   if (provedor === "nenhuma") {
@@ -364,8 +375,8 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     return { mensagens: [], etapa: contato.etapa, acao: "passar_para_humano", resumo_para_dono: `Respondeu: "${ultima}"` };
   }
 
-  const sis = sistema(config, estrategia, aprendizado);
-  const ped = pedido(contato, tarefa, recentes, config, abertura);
+  const sis = sistema(config, estrategia);
+  const ped = (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
