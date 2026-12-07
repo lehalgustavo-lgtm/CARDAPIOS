@@ -142,7 +142,15 @@ function naJanela(fuso) {
   return R.dias.includes(dia) && R.janelas.some(([a, b]) => hora >= a && hora < b);
 }
 
+// Extras de hoje pedidos pelo comando "mais" (empresas a buscar e contatos novos além do normal).
+function extraDeHoje() {
+  const e = E.estadoAtual().extra_por_dia?.[E.hojeChave(FUSO)];
+  return { leads: e?.leads ?? 0, envios: e?.envios ?? 0 };
+}
 function limiteDeHoje() {
+  return limiteNormal() + extraDeHoje().envios;
+}
+function limiteNormal() {
   const est = E.estadoAtual();
   const dias = est.inicio_envios ? Math.floor((Date.now() - new Date(est.inicio_envios).getTime()) / 86_400_000) : 0;
   let cap = Math.min(R.meta, R.inicio + R.porDia * dias);
@@ -517,11 +525,16 @@ async function vigiarBusca() {
     E.log("Busca automática de leads desligada (precisa do Claude da assinatura).");
     return;
   }
-  const meta = config.busca?.leads_por_dia ?? 50;
-  const maxBuscas = config.busca?.max_buscas_por_dia ?? 25;
-  E.log(`Busca automática: até ${meta} leads novos por dia, pelo Brasil todo.`);
+  const metaNormal = config.busca?.leads_por_dia ?? 50;
+  const maxNormal = config.busca?.max_buscas_por_dia ?? 25;
+  const meta0 = metaNormal;
+  E.log(`Busca automática: até ${meta0} leads novos por dia, pelo Brasil todo.`);
   while (true) {
     let espera = 20 * 60 * 1000;
+    // o comando "mais" aumenta a meta de hoje (e as buscas permitidas para chegar nela)
+    const ex = extraDeHoje();
+    const meta = metaNormal + ex.leads;
+    const maxBuscas = maxNormal + Math.ceil(ex.leads * 1.5);
     try {
       const hoje = achadosHoje(FUSO);
       const naFila = E.proximosLeads().filter(leadDeSite).length;
@@ -549,9 +562,11 @@ async function vigiarBusca() {
         await avisarDono(`⚠️ A busca de leads não está funcionando: ${e.message}\nDepois de resolver, rode o Diagnostico.command para conferir.`).catch(() => {});
       }
     }
-    await dormir(espera);
+    await new Promise((r) => { const t = setTimeout(r, espera); acordarBusca = () => { clearTimeout(t); r(); }; });
+    acordarBusca = () => {};
   }
 }
+let acordarBusca = () => {};
 
 async function agendador() {
   if (agendadorRodando) return;
@@ -1060,9 +1075,10 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
+• mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe; "resetar" faz o mesmo com 50 e 20)
 • atualizar → o bot baixa a versão mais nova e reinicia sozinho (não precisa do Mac na mão)
 • pago 19999999999 → a empresa pagou o site: o bot pede o material e monta o site (escreva "pago 19999999999 entrada" se foi só a metade). Se ela já é cliente, registra a segunda metade
 • (cardápio) pago 19999999999 → o restaurante pagou: o bot confirma WhatsApp e mesas, ativa o cardápio e passa a atender as mudanças. Se o lead não tinha link de demonstração: pago 19999999999 nome-do-cardapio
@@ -1103,6 +1119,33 @@ async function comandoDoDono(texto) {
   const slugDado = partes.find((p) => /[a-z]/.test(p) && /^[a-z0-9-]+$/.test(p) && !p.startsWith("wa"));
   const numero = E.soDigitos(partes.filter((p) => p !== slugDado).join(""));
   const responderDono = (t) => avisarDono(t);
+
+  // "mais 50 20" (ou "resetar"): busca mais 50 empresas e aborda mais 20 hoje, além do normal
+  if (cmd === "mais" || cmd === "resetar" || cmd === "reset") {
+    const [nl, ne] = partes.map((p) => parseInt(p, 10)).filter((n) => Number.isFinite(n) && n >= 0);
+    const leads = Math.min(200, nl ?? 50);
+    const envios = Math.min(50, ne ?? 20);
+    const est = E.estadoAtual();
+    const dia = E.hojeChave(FUSO);
+    est.extra_por_dia = Object.fromEntries(Object.entries(est.extra_por_dia ?? {}).filter(([d]) => d >= dia));
+    const x = (est.extra_por_dia[dia] ??= { leads: 0, envios: 0 });
+    x.leads += leads;
+    x.envios += envios;
+    E.salvar();
+    E.log(`Comando "mais": +${leads} empresas para buscar e +${envios} contatos novos hoje.`);
+    acordarBusca();
+    acordarAgendador();
+    const fila = E.proximosLeads().filter(leadDeSite).length;
+    const faltam = Math.max(0, limiteDeHoje() - E.enviosHoje(FUSO));
+    const horas = Math.ceil(faltam / R.porHora);
+    return responderDono(
+      `✅ Combinado: hoje o bot busca mais ${leads} empresas qualificadas e aborda mais ${envios} além do normal.\n` +
+        `Agora: ${E.enviosHoje(FUSO)}/${limiteDeHoje()} contatos novos hoje, ${fila} empresa(s) na fila.\n` +
+        `Para proteger o número, continua no máximo ${R.porHora} por hora e só das ${R.janelas[0][0]}h às ${R.janelas[0][1]}h: os ${faltam} que faltam levam umas ${horas} hora(s)` +
+        `${fila < faltam ? `, e as que faltam na fila vão chegando conforme a busca acha (cada busca leva de 1 a 5 minutos)` : ""}.\n` +
+        `Mande "status" para acompanhar.`,
+    );
+  }
 
   if (cmd === "status" || /^situa/.test(cmd)) { await esperarConexao(60_000).catch(() => {}); return responderDono(statusTexto()); }
   if (cmd === "atualizar") {
