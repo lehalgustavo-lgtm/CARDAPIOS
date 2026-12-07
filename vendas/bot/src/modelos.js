@@ -226,11 +226,14 @@ export function abordagemSite(config, lead, estrutura) {
   const temNota = /nota\s*\d/i.test(elogio);
   const comPrevia = Boolean(lead.demo);
   // o pedido de permissão (com prévia pronta, oferece a prévia)
+  // com prévia pronta, o link vai junto, encaixado no texto; sem prévia, pede permissão
+  const seuSite = pessoa ? "o seu site" : "o site de vocês";
+  const daEmpresa = pessoa ? "com o seu nome" : `da ${empresa}`;
   const pedir = comPrevia
     ? sorteio([
-        `Inclusive já montei uma prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`} para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} como ficaria. Posso te mandar?`,
-        `Já deixei pronta uma prévia de como ficaria o ${pessoa ? "seu site" : "site de vocês"}. Faz sentido eu te mandar para dar uma olhada?`,
-        `Posso te mostrar em 2 minutos como ficaria? Já deixei uma prévia pronta ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}.`,
+        `Para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} na prática, já montei uma prévia do site ${daEmpresa}: ${lead.demo}\nDá uma olhada no celular e me diz o que achou?`,
+        `Por isso montei uma prévia de como ficaria ${seuSite}, já ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}: ${lead.demo}\nO que achou?`,
+        `Montei um exemplo de como ficaria ${seuSite}: ${lead.demo}\nAbre no celular e me diz: ficou com a ${pessoa ? "sua cara" : "cara de vocês"}?`,
       ])
     : sorteio([
         `Posso te explicar em 2 minutos como um site simples transforma essas pesquisas em pedidos de orçamento no ${pessoa ? "seu WhatsApp" : "WhatsApp de vocês"}?`,
@@ -254,7 +257,7 @@ export function abordagemSite(config, lead, estrutura) {
     // 5) o site como vendedor 24 horas
     `${oi} ${elogio}. Percebi que ${v.vcs} ainda não ${v.tem} site, e é por ele que muita gente decide quem chamar: pesquisa ${busca}, vê os serviços, as avaliações e chama no WhatsApp, inclusive à noite e no fim de semana. ${pedir}`,
   ];
-  return [textos[(Number(estrutura) || 0) % textos.length].replace(/\s+/g, " ").replace(/\s+([,.?!])/g, "$1").trim()];
+  return [textos[(Number(estrutura) || 0) % textos.length].replace(/[ \t]+/g, " ").replace(/ +([,.?!])/g, "$1").replace(/ *\n */g, "\n").trim()];
 }
 
 // Follow-up: curto, um argumento por vez, sempre terminando com uma pergunta fácil de responder.
@@ -267,13 +270,13 @@ export function followupSite(config, lead, n = 0, mandouLink = true) {
   const abre = pessoa ? sorteio([`${per}, ${pessoa}!`, `Oi, ${pessoa}!`]) : sorteio([`${per}!`, "Oi!", `${per}, tudo bem?`]);
   const vcs = pessoa ? "você" : "vocês";
   const zap = pessoa ? "seu WhatsApp" : "WhatsApp de vocês";
-  const ver = lead.demo ? `Quer ver como ficaria o ${pessoa ? "seu" : "de vocês"}?` : "Faz sentido conversarmos?";
+  const ver = lead.demo ? (mandouLink ? "Conseguiu abrir a prévia que te mandei?" : `Quer ver como ficaria o ${pessoa ? "seu" : "de vocês"}?`) : "Faz sentido conversarmos?";
   if (!mandouLink && lead.demo && (Number(n) || 0) === 0)
     return [`${abre} Para facilitar, já deixei pronta a prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`}: ${lead.demo}\nDá uma olhada quando puder e me diz o que achou?`];
   const angulos = [
     `${abre} Só retomando: hoje quem pesquisa "${a.busca}" no Google encontra os concorrentes e não encontra ${pessoa ? "você" : `a ${empresa}`}. Um site simples resolve isso e leva o cliente direto para o ${zap}. Faz sentido conversarmos?`,
     `${abre} Pensa assim: ${a.valor}. Como o site é pagamento único, sem mensalidade, um cliente novo já paga o investimento. ${ver}`,
-    `${abre} Sei que a rotina é corrida, por isso eu faço tudo: ${vcs} me ${pessoa ? "manda" : "mandam"} as fotos e as informações por aqui e o site fica pronto no mesmo dia. ${lead.demo ? "Posso te mostrar como ficaria?" : "Faz sentido para vocês?"}`,
+    `${abre} Sei que a rotina é corrida, por isso eu faço tudo: ${vcs} me ${pessoa ? "manda" : "mandam"} as fotos e as informações por aqui e o site fica pronto no mesmo dia. ${lead.demo ? (mandouLink ? "O que achou da prévia?" : "Posso te mostrar como ficaria?") : "Faz sentido para vocês?"}`,
     `${abre} Quem pesquisa no Google antes de contratar confia mais em quem tem site, e é ele que leva esse cliente até o ${zap}. ${mandouLink && lead.demo ? "A prévia que te mandei continua no ar. O que achou?" : lead.demo ? "Posso te mandar a prévia que montei?" : "Posso te explicar como funciona?"}`,
   ];
   const semente = [...String(lead.nome || "")].reduce((t, c) => t + c.charCodeAt(0), 0);

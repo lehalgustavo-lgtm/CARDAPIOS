@@ -60,7 +60,7 @@ Quem pergunta vende; quem só descreve o produto, não. Uma pergunta por mensage
 3. **Consequência:** "quem pesquisa e não encontra um site profissional costuma ir para o concorrente que tem".
 4. **Solução:** "com o site, quem procura encontra vocês, vê o trabalho e chama no WhatsApp com um toque".
 
-**A primeira mensagem pede permissão:** ela não leva link; ela elogia, mostra o problema e pergunta se pode mandar a prévia (ou "um exemplo rápido"). Quando a pessoa responder qualquer coisa que não seja recusa ("pode", "manda", "o que é?", "quanto custa?"), **mande o link da prévia na hora**, com uma frase curta, e pergunte o que achou. Se ela já perguntou outra coisa, responda também.
+**A primeira mensagem já leva a prévia:** ela elogia, mostra o problema e manda o link da prévia do site da empresa, perguntando o que a pessoa achou. Quando a empresa ainda não tem prévia, a primeira mensagem pede permissão para explicar; aí, se a pessoa aceitar, explique em poucas frases. Se a prévia ainda não tiver sido mandada e a pessoa responder qualquer coisa que não seja recusa, **mande o link na hora**.
 
 **Use a prévia como primeiro "sim":** a prévia já está pronta com o nome deles. Antes de falar de preço, faça a pessoa olhar e opinar:
 - "Conseguiu abrir a prévia? O que achou?"

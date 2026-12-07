@@ -48,8 +48,8 @@ if command -v npm >/dev/null 2>&1; then
 fi
 
 # 4) confere se a copy nova entrou
-if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Percebi que" "$BOT/src/modelos.js" && grep -q "primeira mensagem pede permissão" "$PASTA/references/estrategia-negociacao.md"; then
-  echo "✅ Atualizado para: $NOVA (copy nova: mensagem curta que pede permissão; prévia vai quando a pessoa responde)"
+if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Percebi que" "$BOT/src/modelos.js" && grep -q "primeira mensagem já leva a prévia" "$PASTA/references/estrategia-negociacao.md"; then
+  echo "✅ Atualizado para: $NOVA (copy nova: mensagem curta com o link da prévia encaixado)"
 else
   echo "⚠️  A atualização não conferiu. Copie esta tela e mande para o Claude."
 fi
