@@ -104,6 +104,8 @@ const TAREFAS = {
     "O cliente não respondeu à abordagem. Escreva o follow-up, seguindo a seção de follow-up do roteiro e o ângulo do tipo de negócio dele. Traga algo novo (não repita a primeira mensagem). Uma ou duas frases, sem link. Etapa resultante: abordado.",
   resposta:
     "O cliente respondeu. Escreva a próxima resposta, avançando no funil conforme o roteiro.",
+  retomada:
+    "O cliente parou de responder no meio da conversa (há alguns dias). Escreva UMA mensagem de retomada seguindo a seção de retomada do roteiro: retome exatamente o ponto onde parou, traga um argumento novo ou uma facilidade que ainda não usou, e termine com uma pergunta simples de sim ou não. Curta (1 ou 2 balões), sem pressão, sem repetir link que já mandou. Mantenha a etapa atual.",
 };
 
 // O que a pesquisa achou sobre o restaurante (avaliações, pontos fortes, dores prováveis).
@@ -347,8 +349,8 @@ export function conferirLinks(mensagens, permitidos) {
   }
 }
 
-function conferir(d, config, contato) {
-  conferirLinks(d.mensagens, linksPermitidos(config, contato.lead));
+function conferir(d, config, contato, portfolio = []) {
+  conferirLinks(d.mensagens, [...linksPermitidos(config, contato.lead), ...portfolio.map((p) => p.url)]);
   // No fechamento, o link de pagamento sempre vai, exatamente como está na configuração.
   const integral = config.oferta?.link_pagamento;
   const metade = config.oferta?.link_metade;
@@ -356,7 +358,8 @@ function conferir(d, config, contato) {
     // site: o link certo para a condição escolhida
     if (d.mensagens.some((m) => m.includes(integral))) d.condicao_pagamento = "integral";
     else if (d.mensagens.some((m) => m.includes(metade)) && !d.condicao_pagamento) d.condicao_pagamento = "entrada_50";
-    if (d.etapa === "fechamento" && !d.mensagens.some((m) => m.includes(integral) || m.includes(metade))) {
+    const jaMandou = contato.historico.some((m) => m.de === "eu" && (m.texto.includes(integral) || m.texto.includes(metade)));
+    if (d.etapa === "fechamento" && !jaMandou && !d.mensagens.some((m) => m.includes(integral) || m.includes(metade))) {
       const cond = d.condicao_pagamento || "entrada_50";
       d.condicao_pagamento = cond;
       d.mensagens = [...d.mensagens.slice(0, 2), cond === "integral" ? `O pagamento é por aqui: ${integral}` : `${cond === "entrada_50" ? "A entrada" : "O pagamento"} é por aqui: ${metade}`];
@@ -367,7 +370,7 @@ function conferir(d, config, contato) {
   return d;
 }
 
-export async function decidir({ config, estrategia, contato, tarefa, recentes = [], abertura = null, aprendizado = "" }) {
+export async function decidir({ config, estrategia, contato, tarefa, recentes = [], abertura = null, aprendizado = "", portfolio = [] }) {
   const pronta = mensagemPronta(config, contato, tarefa);
   if (pronta) return { mensagens: pronta, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
   // Economia: primeira mensagem e follow-up saem de modelos prontos (zero tokens). O Claude só responde.
@@ -392,7 +395,10 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   }
 
   const sis = sistema(config, estrategia);
-  const ped = (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
+  const blocoPortfolio = portfolio.length
+    ? `<sites_entregues>\nSites REAIS que você já entregou e o cliente aprovou (prova de verdade: pode mandar UM link quando a pessoa tiver dúvida se o trabalho é bom ou pedir exemplos; de preferência do mesmo ramo):\n${portfolio.map((p) => `- ${p.nome} (${p.nicho || "empresa"}, ${p.cidade || ""}): ${p.url}`).join("\n")}\n</sites_entregues>\n\n`
+    : "";
+  const ped = blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
@@ -406,7 +412,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     }
   }
   if (tarefa === "abordagem" && abertura) d.abertura = abertura;
-  return conferir(d, config, contato);
+  return conferir(d, config, contato, portfolio);
 }
 
 // Opt-out óbvio é tratado sem IA: mais rápido e sem chance de erro.

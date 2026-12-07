@@ -77,7 +77,7 @@ export function siteDemo(lead, slug, vendedor) {
     subtitulo: n.sub,
     sobre: `Atendemos em ${cidade || "sua região"}${bairro ? ` (${bairro})` : ""} com dedicação e cuidado em cada atendimento.\nAqui você encontra ${n.servicos.slice(0, 3).map((s) => s.nome.toLowerCase()).join(", ")} e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.`,
     servicos: n.servicos,
-    diferenciais: DIFERENCIAIS,
+    diferenciais: lead.endereco ? DIFERENCIAIS : [...DIFERENCIAIS.slice(0, 3), { titulo: "Orçamento sem compromisso", texto: "Chame no WhatsApp e tire suas dúvidas." }],
     faq: [
       { pergunta: "Como faço para agendar ou pedir um orçamento?", resposta: "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível." },
       { pergunta: `Vocês atendem em ${cidade || "minha região"}?`, resposta: `Sim. Estamos em ${cidade || "sua região"}. Fale com a gente para confirmar o atendimento no seu endereço.` },
@@ -86,7 +86,9 @@ export function siteDemo(lead, slug, vendedor) {
     cta: n.cta,
     whatsapp: lead.telefone ? String(lead.telefone).replace(/\D/g, "") : "",
     instagram: lead.instagram || "",
-    endereco: "",
+    endereco: lead.endereco || "",
+    nota_google: lead.nota_google || "",
+    avaliacoes: lead.avaliacoes || "",
     horarios: [],
     galeria: [],
     depoimentos: [],
@@ -110,6 +112,7 @@ const Edicao = z.object({
       depoimentos: z.array(z.object({ nome: z.string(), texto: z.string() })),
       whatsapp: z.string(), telefone: z.string(), instagram: z.string(), email: z.string(),
       endereco: z.string(), horarios: z.array(z.string()), cor: z.string(), cta: z.string(), cnpj: z.string(),
+      nota_google: z.string().describe("Nota no Google (ex.: '4,9'), só se o cliente informar ou já estiver no site."), avaliacoes: z.string(),
     })
     .partial()
     .describe("Só os campos que mudam. Omita o resto."),

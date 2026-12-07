@@ -48,6 +48,14 @@ const produtoDe = (c) => c.produto || "site";
 const cfgDe = (c) => (produtoDe(c) === "cardapio" && config.oferta_cardapio ? { ...config, oferta: config.oferta_cardapio } : config);
 const roteiroDe = (c) => E.carregarEstrategia(produtoDe(c)); // relê a cada mensagem: edições valem na hora
 // leads de site: os da busca nova (produto=site) e os da sua lista sem cardápio de exemplo
+// Sites já entregues e aprovados: o bot pode mostrar como prova real (os do mesmo ramo primeiro).
+function portfolioPara(c) {
+  if (produtoDe(c) !== "site") return [];
+  const entregues = Object.values(E.estadoAtual().contatos)
+    .filter((x) => x !== c && x.cliente?.tipo === "site" && x.cliente.publicado_em && (x.cliente.saldo_cobrado_em || x.cliente.quitado_em || !(x.cliente.saldo > 0)) && x.cliente.url)
+    .map((x) => ({ nome: x.lead.nome, nicho: x.lead.nicho, cidade: x.lead.cidade, url: x.cliente.url }));
+  return [...entregues.filter((p) => p.nicho === c.lead.nicho), ...entregues.filter((p) => p.nicho !== c.lead.nicho)].slice(0, 5);
+}
 const leadDeSite = (l) => l.produto === "site" || (!l.produto && !l.exemplo);
 // fila só com empresas variadas: restaurantes que ainda não receberam mensagem saem da fila
 try {
@@ -268,6 +276,18 @@ function aberturasRecentes(exceto) {
     });
 }
 
+// Conversa de site que parou no meio (viu preço, pediu para pensar, recebeu o link e não pagou):
+// uma única retomada depois de alguns dias, escrita pelo Claude a partir da conversa.
+const ETAPAS_RETOMADA = ["interessado", "diagnostico", "proposta", "negociacao", "aguardando_pagamento"];
+function retomadaPendente() {
+  const prazo = (L.retomada_apos_dias ?? 2) * 24 * 3600 * 1000;
+  return Object.values(E.estadoAtual().contatos).find((c) => {
+    const ultima = c.historico?.[c.historico.length - 1];
+    return produtoDe(c) === "site" && !c.cliente && c.jid && !c.retomado_em && ETAPAS_RETOMADA.includes(c.etapa) &&
+      ultima?.de === "eu" && Date.now() - new Date(ultima.em).getTime() > prazo;
+  });
+}
+
 async function passoDoAgendador() {
   const est = E.estadoAtual();
   if (est.saude?.pausado_ate && Date.now() < new Date(est.saude.pausado_ate).getTime()) return 30 * 60 * 1000;
@@ -278,6 +298,18 @@ async function passoDoAgendador() {
   const ultimo = Math.max(0, ...(est.envios_recentes ?? []));
   const folga = ultimo + R.minimoSeg * 1000 * aleatorio(1, 1.6) - Date.now();
   if (folga > 0) return folga;
+
+  const rt = L.retomada !== false && retomadaPendente();
+  if (rt && naJanela(fusoDo(rt.lead))) {
+    rt.retomado_em = new Date().toISOString();
+    E.salvar();
+    const d = await decidir({ config: cfgDe(rt), estrategia: roteiroDe(rt), contato: rt, tarefa: "retomada", aprendizado: textoAprendizado(rt.lead.nicho), portfolio: portfolioPara(rt) });
+    if (rt.etapa === "aguardando_pagamento" && d.etapa === "fechamento") d.etapa = "aguardando_pagamento";
+    await executar(rt, d);
+    registrarEnvio();
+    E.salvar();
+    return proximaEspera(Math.max(1, limiteDeHoje() - E.enviosHoje(FUSO)));
+  }
 
   const fu = followupPendente();
   if (fu && naJanela(fusoDo(fu.lead))) {
@@ -511,7 +543,7 @@ async function responder(tel) {
     } else if (c.link_enviado_em && CK.caktoConfigurada(config) && CK.parecePagamento(ultimaDoCliente(c))) {
       await clienteDizQuePagou(c);
     } else {
-      const d = await decidir({ config: cfgDe(c), estrategia: roteiroDe(c), contato: c, tarefa: "resposta", aprendizado: textoAprendizado(c.lead.nicho) });
+      const d = await decidir({ config: cfgDe(c), estrategia: roteiroDe(c), contato: c, tarefa: "resposta", aprendizado: textoAprendizado(c.lead.nicho), portfolio: portfolioPara(c) });
       await executar(c, d);
     }
   } catch (e) {

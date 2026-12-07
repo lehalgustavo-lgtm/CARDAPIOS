@@ -61,7 +61,7 @@ export function tirarRestaurantesDaFila() {
     let txt = fs.readFileSync(arq, "utf8");
     const [cab] = txt.split("\n", 1);
     // arquivo antigo (sem a coluna "produto"): completa o cabeçalho para não perder dados
-    if (arq === ARQ_AUTO && cab.trim() !== COLUNAS.join(",") && cab.trim() === COLUNAS.slice(0, -1).join(",")) txt = COLUNAS.join(",") + txt.slice(cab.length);
+    if (arq === ARQ_AUTO && cab.trim() !== COLUNAS.join(",") && COLUNAS.join(",").startsWith(cab.trim() + ",")) txt = COLUNAS.join(",") + txt.slice(cab.length);
     const linhas = parse(txt, { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true });
     const ehComida = (l) => !E.contato(E.soDigitos(l.telefone)) && (Boolean(l.exemplo) || COMIDA.test(l.nicho || ""));
     const sai = linhas.filter(ehComida);
@@ -77,7 +77,7 @@ export function tirarRestaurantesDaFila() {
   }
   return movidos;
 }
-export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto"];
+export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto", "nota_google", "avaliacoes", "endereco"];
 
 const Achados = z.object({
   leads: z.array(
@@ -87,7 +87,10 @@ const Achados = z.object({
       bairro: z.string().optional(),
       instagram: z.string().optional(),
       site: z.string().optional().describe("Site próprio, se tiver (deixe vazio se só tem Instagram/Facebook/Google)."),
-      gancho: z.string().describe("Um detalhe real e curto (até 15 palavras) para citar na mensagem."),
+      gancho: z.string().describe("Detalhe real e curto do trabalho deles (até 15 palavras), escrito para completar a frase 'Vi que ...'. Ex.: 'vocês têm nota 4,9 no Google com mais de 300 avaliações', 'o atendimento de vocês é muito elogiado nas avaliações'."),
+      nota_google: z.string().optional().describe("Nota no Google, se viu (ex.: '4,8')."),
+      avaliacoes: z.string().optional().describe("Quantidade de avaliações no Google, se viu."),
+      endereco: z.string().optional().describe("Endereço, se aparecer na fonte."),
       fonte: z.string().describe("Link onde o telefone aparece."),
     }),
   ),
@@ -185,7 +188,8 @@ Procure no Google Maps/perfil da empresa, Instagram, Facebook e guias locais. Pa
 - confira que não tem site próprio (o perfil do Google e o Instagram não mostram site, ou o "site" é só Instagram/Linktree/WhatsApp)
 - telefone exatamente como aparece na fonte (só celular com DDD, que começa com 9 depois do DDD)
 - fonte: o link onde esse telefone aparece
-- gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar numa mensagem (nota no Google, especialidade, tempo de casa, fotos bonitas do trabalho). Nada inventado.
+- gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar numa mensagem, escrito para completar a frase "Vi que ..." (ex.: "vocês têm nota 4,9 no Google com mais de 300 avaliações", "o trabalho de vocês com coloração é muito elogiado"). Nada inventado.
+- nota_google, avaliacoes e endereco: só se você viu (vão para a prévia do site deles).
 
 Deixe de fora: redes e franquias grandes, quem já tem site próprio, empresas fechadas definitivamente, e qualquer uma em que você não tenha certeza do número. Prefira qualidade a quantidade.${jaTenho.length ? `
 
@@ -240,6 +244,9 @@ ${jaTenho.join("; ")}` : ""}`;
       exemplo: "",
       fuso,
       produto: "site",
+      nota_google: /^\d[.,]\d$/.test(String(l.nota_google || "").trim()) ? String(l.nota_google).trim().replace(".", ",") : "",
+      avaliacoes: String(l.avaliacoes || "").replace(/\D/g, ""),
+      endereco: l.endereco && !/n[aã]o (encontrad|informad)/i.test(l.endereco) ? l.endereco.trim() : "",
     };
     novas.push(COLUNAS.map((c) => aspas(linha[c])).join(","));
   }
@@ -248,7 +255,7 @@ ${jaTenho.join("; ")}` : ""}`;
     // arquivo da versão antiga (sem a coluna "produto"): atualiza o cabeçalho
     const txt = fs.readFileSync(ARQ_AUTO, "utf8");
     const [cab] = txt.split("\n", 1);
-    if (cab.trim() !== COLUNAS.join(",")) fs.writeFileSync(ARQ_AUTO, COLUNAS.join(",") + txt.slice(cab.length));
+    if (cab.trim() !== COLUNAS.join(",") && COLUNAS.join(",").startsWith(cab.trim() + ",")) fs.writeFileSync(ARQ_AUTO, COLUNAS.join(",") + txt.slice(cab.length));
   }
   if (novas.length) fs.appendFileSync(ARQ_AUTO, novas.join("\n") + "\n");
 

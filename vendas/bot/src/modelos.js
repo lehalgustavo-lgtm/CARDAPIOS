@@ -132,28 +132,54 @@ export function followupPronto(config, lead, n = 0, mandouLink = true) {
 }
 
 // ---------- sites ----------
+// Marca da época do cardápio não serve para vender site: nesse caso ele se apresenta só pelo nome.
+const marcaDeSite = (config) => (/mesa\s*digital/i.test(config.vendedor?.empresa || "") ? "" : config.vendedor?.empresa || "");
+function apresentacaoSite(config) {
+  const nome = config.vendedor?.nome || "";
+  const marca = marcaDeSite(config);
+  const opcoes = [`meu nome é ${nome}`, `aqui é o ${nome}`, `me chamo ${nome}`];
+  if (marca) opcoes.push(`meu nome é ${nome}, da ${marca}`, `aqui é o ${nome}, da ${marca}`, `sou o ${nome}, da ${marca}`);
+  return sorteio(opcoes);
+}
+
+// "4.9" -> "4,9"; tira ponto final
+const ganchoLimpo = (g) => semPonto(g).replace(/(\d)\.(\d)/g, "$1,$2");
+// O gancho pode vir como frase ("vocês têm nota 4,9 no Google") ou como detalhe solto ("nota 4,9 no Google").
+const ganchoEhFrase = (g) => /^(voc[eê]s|o |a |os |as |a equipe|o trabalho|o atendimento|a casa|o espa[çc]o)/i.test(g);
+
+function elogioSite(lead) {
+  const g = ganchoLimpo(lead.gancho);
+  if (!g) return sorteio(["Vi o trabalho de vocês e gostei muito do que encontrei.", "Pelo que vi, vocês fazem um trabalho muito caprichado."]);
+  const nota = g.match(/nota\s*(\d,\d)/i);
+  if (nota) {
+    const av = g.match(/(\d[\d.]*)\s*\+?\s*avalia/i);
+    return sorteio([
+      `Vi que vocês têm nota ${nota[1]} no Google${av ? `, com mais de ${av[1]} avaliações` : ""}. Isso mostra um trabalho muito bem feito.`,
+      `Nota ${nota[1]} no Google${av ? ` com mais de ${av[1]} avaliações` : ""} não é por acaso: dá para ver o cuidado de vocês com os clientes.`,
+      `Parabéns pela nota ${nota[1]} no Google${av ? ` e pelas mais de ${av[1]} avaliações` : ""}. Isso é fruto de muito trabalho.`,
+    ]);
+  }
+  if (ganchoEhFrase(g)) return sorteio([`Vi que ${g}. Parabéns pelo trabalho.`, `Vi que ${g}, e isso chamou minha atenção.`]);
+  return sorteio([
+    `Vi o trabalho de vocês e chamou minha atenção: ${g}.`,
+    `Parabéns pelo trabalho de vocês, em especial por isto: ${g}.`,
+    `O que me chamou a atenção em vocês foi isto: ${g}.`,
+  ]);
+}
+
 // Pergunta pelo responsável, valoriza o trabalho da empresa e já mostra a prévia do site (sem oferecer "saída").
 export function abordagemSite(config, lead, estrutura, comLink) {
   const fuso = lead.fuso || config.fuso_horario;
-  const ola = `${saudacao(fuso)} ${maiuscula(apresentacao(config))}.`;
-  const cidade = String(lead.cidade || "").split(/[\/(]/)[0].trim();
-  const g = semPonto(lead.gancho);
-  const elogio = g
-    ? sorteio([
-        `Vi o trabalho de vocês e chamou minha atenção: ${g}.`,
-        `${cidade ? `Pesquisando empresas em ${cidade}, ` : ""}o trabalho de vocês se destacou: ${g}.`,
-        `Dá para ver que vocês fazem um trabalho caprichado: ${g}.`,
-        `Parabéns pelo trabalho de vocês: ${g}.`,
-      ]).replace(/^./, (c) => c.toUpperCase())
-    : sorteio(["Vi o trabalho de vocês e gostei muito do que encontrei.", "Dá para ver que vocês fazem um trabalho caprichado."]);
+  const ola = `${saudacao(fuso)} ${maiuscula(apresentacaoSite(config))}.`;
+  const elogio = elogioSite(lead);
   const faco = sorteio([
     "Eu crio sites profissionais para empresas.",
-    "Eu faço sites profissionais para empresas da região.",
+    "Eu faço sites profissionais para empresas.",
     "Trabalho criando sites profissionais para empresas.",
   ]);
   const valor = sorteio([
-    "Um trabalho desse merece ser encontrado por quem procura no Google.",
-    "Quem faz um trabalho bom assim precisa aparecer para quem pesquisa na internet.",
+    "Um trabalho assim merece ser encontrado por quem procura no Google.",
+    "Notei que vocês ainda não têm um site, e quem pesquisa no Google antes de contratar acaba não encontrando vocês.",
     "Hoje quem pesquisa e não encontra um site acaba chamando o concorrente, e vocês merecem esses clientes.",
     "Notei que vocês ainda não têm um site, e um trabalho desse merece uma vitrine à altura.",
   ]);
@@ -161,34 +187,37 @@ export function abordagemSite(config, lead, estrutura, comLink) {
     "Estou falando com o responsável pela empresa?",
     "Você é o responsável pela empresa?",
     "Com quem eu falo sobre a divulgação da empresa?",
-    "Posso falar com o responsável pela empresa para mostrar?",
+    "Consigo falar com o responsável pela empresa?",
   ]);
+  // 6 jeitos de ordenar as ideias (o bot mede qual dá mais resposta); todos com elogio e valor
   const ordem = {
     0: [ola, faco, elogio, valor],
     1: [ola, elogio, faco, valor],
-    2: [ola, faco, valor],
-    3: [ola, elogio, valor],
-    4: [ola, faco, elogio],
-    5: [ola, elogio, faco],
+    2: [ola, elogio, valor, faco],
+    3: [ola, faco, valor, elogio],
+    4: [ola, elogio, faco],
+    5: [ola, faco, elogio],
   }[estrutura] ?? [ola, faco, elogio, valor];
   const b1 = ordem.join(" ");
   const link = lead.demo;
+  const nome = String(lead.nome || "").trim();
   if (!comLink || !link) {
     return [`${b1} Gostaria de mostrar como ficaria o site de vocês. ${responsavel}`];
   }
   const fraseLink = sorteio([
-    `Montei uma prévia do site de vocês, com o nome e o WhatsApp da empresa, para você ver como fica: ${link}`,
-    `Já deixei pronta uma prévia de como ficaria o site de vocês: ${link}`,
-    `Fiz uma prévia do site de vocês para você ver na prática, é só abrir: ${link}`,
+    `Montei uma prévia do site de vocês, já com o nome ${nome} e o WhatsApp da empresa: ${link}`,
+    `Para você ver como fica, já deixei pronta uma prévia do site de vocês: ${link}`,
+    `Fiz uma prévia do site de vocês, com o nome ${nome}, para você ver na prática: ${link}`,
   ]);
   return [b1, `${fraseLink}\n\n${responsavel}`];
 }
 
 export function followupSite(config, lead, n = 0, mandouLink = true) {
+  const nome = String(lead.nome || "").trim();
   const per = periodo(lead.fuso || config.fuso_horario);
   const abre = sorteio([`${per}!`, "Olá!", `${per}, tudo bem?`]);
   const corpo = sorteio([
-    ...(mandouLink ? ["Passando para saber se o responsável conseguiu ver a prévia do site que montei para vocês. Eu ajusto tudo com as informações e fotos de vocês, e fica pronto no mesmo dia. Quem é a melhor pessoa para eu conversar?"] : []),
+    ...(mandouLink ? [`Passando para saber se o responsável conseguiu ver a prévia do site que montei para vocês. Eu ajusto tudo com as informações e fotos de vocês, e fica pronto no mesmo dia. Quem é a melhor pessoa para eu conversar?`] : []),
     "Uma informação que não comentei: o site é pagamento único, sem mensalidade, e eu cuido de tudo. Você é o responsável pela empresa, ou pode me indicar quem é?",
     "Hoje, quando alguém pesquisa vocês no Google, encontra um site com os serviços e o WhatsApp? Foi por isso que pensei em vocês. Posso mostrar ao responsável como fica?",
     "Sei que a rotina é corrida, então serei breve: vocês me mandam as fotos e informações e eu deixo o site pronto no mesmo dia. Posso falar com o responsável pela empresa?",

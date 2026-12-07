@@ -41,7 +41,7 @@ let estado = null;
 export function estadoAtual() {
   if (!estado) {
     estado = fs.existsSync(ARQ_ESTADO)
-      ? JSON.parse(fs.readFileSync(ARQ_ESTADO, "utf8"))
+      ? { contatos: {}, envios_por_dia: {}, ...JSON.parse(fs.readFileSync(ARQ_ESTADO, "utf8")) }
       : { contatos: {}, envios_por_dia: {} };
   }
   return estado;

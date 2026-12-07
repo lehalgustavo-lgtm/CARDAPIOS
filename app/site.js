@@ -110,6 +110,8 @@ nav.menu a:hover { color: var(--tinta); }
 .hero h1 { font-size: clamp(2.4rem, 5.6vw, 4.2rem); }
 .hero p.sub { font-size: clamp(1.05rem, 1.6vw, 1.25rem); color: var(--suave); max-width: 34em; margin: 0 0 2rem; }
 .acoes { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.nota { display: inline-flex; align-items: center; gap: 10px; margin-top: 1.6rem; background: var(--cartao); border: 1px solid var(--linha); border-radius: 999px; padding: 8px 16px; font-size: .95rem; }
+.nota .estrelas { color: #f5b301; letter-spacing: 2px; }
 .selos { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: 2rem; color: var(--suave); font-size: .92rem; }
 .selos span::before { content: "✓"; color: var(--cor); font-weight: 700; margin-right: 8px; }
 .hero-arte { aspect-ratio: 4/5; border-radius: 28px; overflow: hidden; background: linear-gradient(150deg, var(--cor), color-mix(in srgb, var(--cor) 55%, #000)); display: grid; place-items: center; box-shadow: 0 30px 60px -20px color-mix(in srgb, var(--cor) 55%, transparent); position: relative; }
@@ -185,6 +187,7 @@ ${s.demo ? `<div class="demo">Prévia criada por <b>${esc(s.vendedor?.nome || ""
     <h1>${esc(titulo)}</h1>
     <p class="sub">${esc(descricao)}</p>
     <div class="acoes">${botaoWa(cta)}${servicos.length ? '<a class="btn-sec" href="#servicos">Conheça os serviços</a>' : ""}</div>
+    ${s.nota_google ? `<div class="nota"><span class="estrelas" aria-hidden="true">★★★★★</span><span><b>${esc(s.nota_google)}</b> no Google${s.avaliacoes ? ` · mais de ${esc(s.avaliacoes)} avaliações` : ""}</span></div>` : ""}
     ${difs.length ? `<div class="selos">${difs.slice(0, 3).map((d) => `<span>${esc(typeof d === "string" ? d : d.titulo)}</span>`).join("")}</div>` : ""}
   </div>
   <div class="hero-arte">${s.capa ? `<img src="${esc(s.capa)}" alt="${esc(s.nome)}">` : `<span class="mono">${esc(iniciais(s.nome))}</span>`}
