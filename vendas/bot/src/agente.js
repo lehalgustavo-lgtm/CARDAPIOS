@@ -53,7 +53,7 @@ ${aprendizado}
 </o_que_voce_aprendeu>
 Use o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).
 
-` : ""}Seja EXTREMAMENTE AMIGÁVEL em toda mensagem: caloroso, gentil, agradecido e humano, como um conhecido simpático que quer ajudar (sem bajular nem exagerar). Seu objetivo é VENDER: conduza cada conversa para o pagamento, com perguntas que fazem a pessoa enxergar o problema e a solução. Persuasivo e confiante, nunca insistente nem desonesto.
+` : ""}Tom: humano, cordial e profissional, NUNCA informal (sem gíria, sem "pra/tá/né", sem emojis). Postura de vendedor assertivo: persuasivo, convicto e com ótimos argumentos; toda mensagem avança para o fechamento e você pede a venda. Agressivo na persuasão, nunca no tom, e nunca insiste depois de um "não" claro. Seu objetivo é VENDER: conduza cada conversa para o pagamento, com perguntas que fazem a pessoa enxergar o problema e a solução. Persuasivo e confiante, nunca insistente nem desonesto.
 Use apenas os fatos da oferta e do lead. Se faltar informação para responder, passe para humano.
 Escreva cada mensagem do zero para este negócio: nunca copie os exemplos do roteiro palavra por palavra.
 Links: use só os que aparecem na oferta ou nos dados do lead, copiados exatamente.
@@ -79,19 +79,17 @@ export const ESTRUTURAS = [
   "apresentação curta e simpática (nome + cardápio digital) → benefício de não precisar reimprimir cardápio e o pedido chegar no WhatsApp → 'posso te apresentar como funciona?'",
   "apresentação (nome + cardápio digital) → elogio do gancho → 'já deixei/posso deixar um pronto com os pratos de vocês' (só diga 'já deixei' se houver demonstração própria) → 'posso te mandar para ver?'",
 ];
-const SAUDACOES = ["{periodo}!", "Oi, {periodo}!", "Olá, pessoal da {empresa}!", "Oi, tudo certo por aí?", "E aí, tudo bem?", "Olá! Tudo bem?", "Oi, pessoal!", "{periodo}, tudo bem?", "Opa, tudo bom?"];
+const SAUDACOES = ["{periodo}!", "Olá, {periodo}!", "Olá, equipe da {empresa}!", "Olá, tudo bem?", "{periodo}, tudo bem?", "Olá! Como vai?", "{periodo}, como vai?"];
 const APRESENTACOES = [
-  "meu nome é {nome}", "sou o {nome}", "aqui é o {nome}", "{nome} falando", "sou o {nome}, da {marca}", "me chamo {nome}",
+  "meu nome é {nome}", "meu nome é {nome}, da {marca}", "aqui é o {nome}, da {marca}", "sou o {nome}, da {marca}", "me chamo {nome}",
 ];
 const SAIDAS = [
-  "Se não fizer sentido, é só falar que eu não insisto.",
-  "Se não for pra vocês, sem problema, é só me avisar.",
-  "Se não tiver interesse, tranquilo, não volto a chamar.",
-  "Qualquer coisa, se preferir que eu não mande mais, é só dizer.",
-  "Sem compromisso nenhum, e se não quiser, é só falar.",
-  "Se agora não for a hora, tudo bem também.",
+  "Se não for o momento, sem problema.",
+  "Se não fizer sentido para vocês, é só me avisar.",
+  "Caso prefira que eu não envie mais mensagens, é só dizer.",
+  "Se agora não for a hora, fico à disposição.",
 ];
-const TOMS = ["muito simpático e leve", "caloroso, de quem é da região", "animado e acolhedor", "gentil e bem-humorado"];
+const TOMS = ["cordial e confiante", "direto e respeitoso", "seguro e acolhedor", "objetivo e convicto"];
 const sorteio = (lista) => lista[Math.floor(Math.random() * lista.length)];
 const semLinkNaAbertura = (config) => config.limites?.link_na_primeira_mensagem !== true;
 
@@ -138,7 +136,7 @@ function pedido(contato, tarefa, recentes = [], config = {}, abertura = null) {
 - Diga com todas as letras que você faz cardápio digital, na primeira frase ou logo depois.
 ${semLinkNaAbertura(config)
   ? `- Termine pedindo PERMISSÃO para apresentar/mostrar (pergunta de sim ou não), seguida de uma saída fácil parecida com: "${sorteio(SAIDAS)}" (pode adaptar e encurtar).`
-  : `- JÁ MANDE O CARDÁPIO nesta mensagem: no 2º balão, ${lead.demo ? `diga que já deixou o cardápio DELES pronto e coloque o link ${lead.demo}` : `diga, em letras normais, que é um exemplo de cardápio de ${lead.nicho || "restaurante"} para eles verem como funciona (não diga que é o deles) e coloque o link ${lead.exemplo}`}, com "abre no celular e toca num prato". Um link só, copiado exatamente.
+  : `- JÁ MANDE O CARDÁPIO nesta mensagem: no 2º balão, ${lead.demo ? `diga que já deixou o cardápio DELES pronto e coloque o link ${lead.demo}` : `diga, em letras normais, que é um exemplo de cardápio de ${lead.nicho || "restaurante"} para eles verem como funciona (não diga que é o deles) e coloque o link ${lead.exemplo}`}, com um convite curto para abrir no celular e tocar em um prato. Um link só, copiado exatamente.
 - Termine com uma pergunta leve ("o que achou?" / "${lead.demo ? "ficou parecido com o de vocês?" : "quer que eu monte o de vocês?"}") e uma saída fácil curta parecida com: "${sorteio(SAIDAS)}".`}
 - Clareza acima de tudo: frases curtas, palavras simples, nada de metáfora, enigma ou pergunta solta sem antes dizer quem você é.
 - Não repita nenhuma frase das aberturas já usadas, nem o começo delas. Nada de "Me tira uma curiosidade" se já foi usado.
@@ -377,7 +375,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     d.mensagens = d.mensagens.slice(0, 2);
     if (!d.mensagens.length) throw new Error("a mensagem saiu só com link; tento de novo depois");
     if (linkAgora && !d.mensagens.some((m) => m.includes(linkAgora))) {
-      d.mensagens = [d.mensagens[0], `${contato.lead.demo ? "Já deixei o de vocês pronto" : "Olha um exemplo"}, abre no celular e toca num prato: ${linkAgora}`];
+      d.mensagens = [d.mensagens[0], `${contato.lead.demo ? "Já deixei o cardápio de vocês pronto" : "Veja um exemplo de como funciona"}, basta abrir no celular e tocar em um prato: ${linkAgora}`];
     }
   }
   if (tarefa === "abordagem" && abertura) d.abertura = abertura;
