@@ -9,9 +9,13 @@
       }
     ],
     "taxa_criacao": "sem taxa de criação",
-    "formas_pagamento": "assinatura mensal pelo link de pagamento",
+    "formas_pagamento": "assinatura mensal pelo link de pagamento, por Pix ou cartão de crédito",
     "link_pagamento": "https://pay.cakto.com.br/6ardr4c_1420246",
-    "desconto_maximo_pct": 0
+    "desconto_maximo_pct": 0,
+    "fidelidade": "sem fidelidade: pode cancelar quando quiser, sem multa",
+    "garantia": "7 dias de garantia: se não gostar nos primeiros 7 dias, devolvemos o valor pago",
+    "prazo": "o cardápio fica pronto no mesmo dia, assim que o restaurante manda o cardápio dele (fotos, PDF ou link)",
+    "suporte": "mudanças de preço, pratos, fotos e horários sempre que pedirem, por mensagem no WhatsApp, sem custo extra"
   },
   "mensagens": {
     "followup": "Oi! Conseguiu dar uma olhada no cardápio digital que montei para a {empresa}? || É só abrir o link no celular e tocar num prato para ver como o cliente pede. Se não for o momento, sem problemas 🙂"

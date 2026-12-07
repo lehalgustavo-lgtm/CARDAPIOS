@@ -63,7 +63,7 @@ ${conversa}
 
 ${resultado === "ganho" ? "O que o vendedor fez que levou à venda e deve ser repetido?" : "Em que momento a venda se perdeu e o que o vendedor deveria ter feito diferente? (Se o cliente simplesmente não tinha perfil, diga como perceber isso mais cedo.)"}
 Seja específico (cite o tipo de frase ou o momento), nada genérico como "seja simpático".
-Regras: o preço é fixo (R$ 49,90/mês, sem taxa). NUNCA sugira desconto, teste grátis, mês grátis, prazo, garantia ou qualquer condição ou função que não exista; as lições são sobre COMO conversar.`,
+Regras: o preço é fixo (R$ 49,90/mês, sem taxa). As únicas condições que existem são: sem fidelidade, 7 dias de garantia, pronto no mesmo dia, Pix ou cartão. NUNCA sugira desconto, teste grátis, mês grátis ou qualquer outra condição ou função que não exista; as lições são sobre COMO conversar.`,
   );
   const a = ler();
   for (const l of licoes.slice(0, 2)) a.licoes.push({ resultado, nicho: c.lead.nicho || "", licao: l.trim(), em: new Date().toISOString() });
@@ -88,7 +88,7 @@ Princípios atuais (atualize, junte ou descarte):
 ${a.principios.map((p) => `- ${p}`).join("\n") || "(nenhum)"}
 
 Escreva até 12 princípios práticos (até 30 palavras cada). Dê mais peso ao que se repete e ao que levou a vendas.
-Regras: o preço é fixo (R$ 49,90/mês, sem taxa). NUNCA sugira desconto, teste grátis, mês grátis, prazo, garantia ou qualquer condição ou função que não exista; as lições são sobre COMO conversar. Descarte lições que contrariem isso.`,
+Regras: o preço é fixo (R$ 49,90/mês, sem taxa). As únicas condições que existem são: sem fidelidade, 7 dias de garantia, pronto no mesmo dia, Pix ou cartão. NUNCA sugira desconto, teste grátis, mês grátis ou qualquer outra condição ou função que não exista; as lições são sobre COMO conversar. Descarte lições que contrariem isso.`,
   );
   a.principios = principios.slice(0, 12);
   gravar(a);
