@@ -51,6 +51,39 @@ export const NICHOS_SITE = {
 };
 const GENERICO = { cor: "#1f6f50", titulo: "Qualidade e atendimento de verdade", sub: "Conheça nossos serviços e fale com a gente pelo WhatsApp.", servicos: [S("Atendimento", "Personalizado, do primeiro contato ao pós-venda."), S("Orçamento", "Rápido e sem compromisso."), S("Qualidade", "Cuidado em cada detalhe."), S("Pelo WhatsApp", "Tire suas dúvidas na hora.")], cta: "Falar no WhatsApp" };
 
+// Estilo visual (tipografia e clima) por tipo de negócio; o resto usa "classico".
+const ESTILO_NICHO = {
+  forte: ["barbearia", "academia", "personal trainer", "oficina mecânica", "auto elétrica", "estúdio de tatuagem", "eletricista", "material de construção"],
+  elegante: ["salão de beleza", "clínica de estética", "floricultura", "fotógrafo", "buffet e eventos", "confeitaria", "loja de roupas"],
+  moderno: ["dentista", "clínica médica", "fisioterapia", "nutricionista", "pet shop", "clínica veterinária", "lava-rápido", "assistência técnica", "escola de idiomas", "ótica", "encanador"],
+};
+export const estiloDoNicho = (n) => {
+  const t = String(n || "").toLowerCase();
+  return Object.entries(ESTILO_NICHO).find(([, l]) => l.some((k) => t.includes(k)))?.[0] || "classico";
+};
+
+// "Como funciona": 3 passos verdadeiros para qualquer empresa, conforme o tipo de atendimento.
+function passosDe(cta) {
+  const c = String(cta || "").toLowerCase();
+  if (/agend|conversa|aula|conhecer|personal/.test(c))
+    return [
+      { titulo: "Chame no WhatsApp", texto: "Clique no botão e fale direto com a gente." },
+      { titulo: "Escolha o melhor horário", texto: "Combinamos juntos o dia e o horário que ficam bons para você." },
+      { titulo: "É só vir", texto: "Atendimento com hora marcada e toda a atenção para você." },
+    ];
+  if (/encomend|pedir pelo|novidades|flores/.test(c))
+    return [
+      { titulo: "Escolha o que quer", texto: "Veja as opções aqui no site ou peça sugestões." },
+      { titulo: "Faça o pedido no WhatsApp", texto: "Tire dúvidas, confirme os detalhes e combine o pagamento." },
+      { titulo: "Receba ou retire", texto: "Combinamos com você a melhor forma de receber." },
+    ];
+  return [
+    { titulo: "Conte o que precisa", texto: "Chame no WhatsApp e explique o que você precisa." },
+    { titulo: "Receba o orçamento", texto: "Sem compromisso: você sabe o valor antes de decidir." },
+    { titulo: "Pode deixar com a gente", texto: "Combinado o serviço, cuidamos de tudo com atenção." },
+  ];
+}
+
 export const nichoDoSite = (n) => NICHOS_SITE[n] || Object.entries(NICHOS_SITE).find(([k]) => String(n || "").toLowerCase().includes(k))?.[1] || GENERICO;
 
 const DIFERENCIAIS = [
@@ -75,13 +108,18 @@ export function siteDemo(lead, slug, vendedor) {
     cor: n.cor,
     titulo: n.titulo,
     subtitulo: n.sub,
+    sobre_titulo: `Conheça ${nome.length > 34 ? "a gente" : nome}`,
     sobre: `Atendemos em ${cidade || "sua região"}${bairro ? ` (${bairro})` : ""} com dedicação e cuidado em cada atendimento.\nAqui você encontra ${n.servicos.slice(0, 3).map((s) => s.nome.toLowerCase()).join(", ")} e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.`,
     servicos: n.servicos,
+    estilo: estiloDoNicho(lead.nicho),
+    passos: passosDe(n.cta),
     diferenciais: lead.endereco ? DIFERENCIAIS : [...DIFERENCIAIS.slice(0, 3), { titulo: "Orçamento sem compromisso", texto: "Chame no WhatsApp e tire suas dúvidas." }],
     faq: [
-      { pergunta: "Como faço para agendar ou pedir um orçamento?", resposta: "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível." },
-      { pergunta: `Vocês atendem em ${cidade || "minha região"}?`, resposta: `Sim. Estamos em ${cidade || "sua região"}. Fale com a gente para confirmar o atendimento no seu endereço.` },
+      { pergunta: /agend/i.test(n.cta) ? "Como faço para agendar?" : "Como faço para pedir um orçamento?", resposta: "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível." },
+      { pergunta: `Vocês atendem em ${cidade || "minha região"}?`, resposta: `Sim. Estamos em ${cidade || "sua região"}${bairro ? ` (${bairro})` : ""}. Fale com a gente para confirmar o atendimento no seu endereço.` },
+      { pergunta: "Quais serviços vocês oferecem?", resposta: `Entre outros: ${n.servicos.slice(0, 4).map((x) => x.nome.toLowerCase()).join(", ")}. Veja a lista completa na seção de serviços.` },
       { pergunta: "Quais são as formas de pagamento?", resposta: "Consulte as opções pelo WhatsApp." },
+      { pergunta: "Qual o horário de atendimento?", resposta: "Chame no WhatsApp para confirmar os horários disponíveis." },
     ],
     cta: n.cta,
     whatsapp: lead.telefone ? String(lead.telefone).replace(/\D/g, "") : "",
@@ -106,18 +144,22 @@ const Edicao = z.object({
   site: z
     .object({
       titulo: z.string(), subtitulo: z.string(), sobre: z.string(), sobre_titulo: z.string(),
-      servicos: z.array(z.object({ nome: z.string(), descricao: z.string() })),
+      servicos: z.array(z.object({ nome: z.string(), descricao: z.string(), preco: z.string().optional().describe("Só se o cliente informar o preço; ex.: 'A partir de R$ 50'.") })),
       diferenciais: z.array(z.object({ titulo: z.string(), texto: z.string() })),
       faq: z.array(z.object({ pergunta: z.string(), resposta: z.string() })),
       depoimentos: z.array(z.object({ nome: z.string(), texto: z.string() })),
       whatsapp: z.string(), telefone: z.string(), instagram: z.string(), email: z.string(),
       endereco: z.string(), horarios: z.array(z.string()), cor: z.string(), cta: z.string(), cnpj: z.string(),
+      estilo: z.enum(["classico", "moderno", "elegante", "forte"]).describe("Estilo visual: classico (serifa, acolhedor), moderno (limpo, saúde e tecnologia), elegante (beleza, moda, eventos), forte (topo escuro, letras grossas: barbearia, oficina, academia). Só mude se o cliente pedir outro clima."),
+      passos: z.array(z.object({ titulo: z.string(), texto: z.string() })).describe("'Como funciona': 3 ou 4 passos de como o cliente é atendido, só com o que for verdade para esta empresa."),
+      area_atendimento: z.array(z.string()).describe("Bairros ou cidades atendidos, se o cliente disser."),
+      link_google: z.string().describe("Link do perfil no Google, se o cliente mandar."),
       nota_google: z.string().describe("Nota no Google (ex.: '4,9'), só se o cliente informar ou já estiver no site."), avaliacoes: z.string(),
     })
     .partial()
     .describe("Só os campos que mudam. Omita o resto."),
   fotos: z
-    .array(z.object({ arquivo: z.string().describe("Caminho exato do arquivo recebido."), uso: z.enum(["logo", "capa", "galeria", "ignorar"]) }))
+    .array(z.object({ arquivo: z.string().describe("Caminho exato do arquivo recebido."), uso: z.enum(["logo", "capa", "sobre", "galeria", "ignorar"]).describe("capa = foto principal do topo; sobre = foto do lugar ou da equipe para a seção Sobre; galeria = demais fotos do trabalho") }))
     .describe("O que fazer com cada imagem nova."),
   acao: z.enum(["nenhuma", "passar_para_humano"]),
   resumo_para_dono: z.string().describe("Se passar_para_humano: o motivo. Senão, vazio."),
@@ -136,7 +178,7 @@ ${arquivos.length ? `Arquivos novos que o cliente mandou (abra cada um com a fer
 O que fazer:
 - Use o que o cliente escreveu e mandou para atualizar o site: textos (sobre, serviços, diferenciais, perguntas), contatos, endereço, horários, Instagram, e-mail, cor da marca (#RRGGBB, tire do logo se ele mandar um).
 - Escreva textos profissionais e persuasivos, em português correto, a partir do que o cliente contou. NUNCA invente fatos (anos de experiência, prêmios, números, certificações, depoimentos): use só o que ele disse ou mostrou. Depoimentos só se ele mandar.
-- Para cada imagem nova, diga o uso: logo (marca), capa (a melhor foto, que representa o negócio), galeria (fotos do trabalho, do lugar, da equipe) ou ignorar (comprovante, print sem relação, imagem ilegível).
+- Para cada imagem nova, diga o uso: logo (marca), capa (a melhor foto, que representa o negócio), sobre (foto do lugar ou da equipe), galeria (fotos do trabalho, do lugar, da equipe) ou ignorar (comprovante, print sem relação, imagem ilegível).
 - publicar = true quando houver mudança que valha publicar. Se o cliente só está mandando material aos poucos e ainda não disse que terminou, pode publicar o que já tem (ele vê o site evoluindo).
 - Mensagens: confirme o que fez em poucas palavras e peça o que ainda falta para o site ficar completo (logo, fotos do trabalho, serviços com descrição, endereço, horários). Se não falta nada, pergunte se quer ajustar algo.
 ${primeira ? "- Esta é a primeira publicação com o material do cliente: a partir dela o site deixa de ser prévia." : ""}
@@ -195,6 +237,7 @@ export function aplicarEdicao(site, edicao, arquivosRecebidos) {
     const rel = `fotos/${nomeArq}`;
     if (f.uso === "logo") novo.logo = rel;
     else if (f.uso === "capa") novo.capa = rel;
+    else if (f.uso === "sobre") novo.foto_sobre = rel;
     else novo.galeria.push(rel);
   }
   novo.galeria = novo.galeria.slice(-12);
