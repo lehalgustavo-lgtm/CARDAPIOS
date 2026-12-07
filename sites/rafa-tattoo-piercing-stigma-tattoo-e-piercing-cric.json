@@ -1,0 +1,105 @@
+{
+  "slug": "rafa-tattoo-piercing-stigma-tattoo-e-piercing-cric",
+  "demo": true,
+  "nome": "Rafa | Tattoo & Piercing (Stigma Tattoo e Piercing)",
+  "nicho": "Estúdio de tatuagem",
+  "cidade": "Criciúma/SC",
+  "cor": "#111827",
+  "titulo": "Arte na pele, com responsabilidade",
+  "subtitulo": "Tatuagens e piercings com biossegurança. Faça seu orçamento.",
+  "sobre_titulo": "Conheça a gente",
+  "sobre": "Atendemos em Criciúma com dedicação e cuidado em cada atendimento.\nAqui você encontra tatuagem autoral, fine line, cobertura e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Tatuagem autoral",
+      "descricao": "Desenhos exclusivos."
+    },
+    {
+      "nome": "Fine line",
+      "descricao": "Traços finos e delicados."
+    },
+    {
+      "nome": "Cobertura",
+      "descricao": "Para renovar uma tatuagem antiga."
+    },
+    {
+      "nome": "Piercing",
+      "descricao": "Aplicação com segurança."
+    },
+    {
+      "nome": "Orçamento",
+      "descricao": "Mande sua ideia pelo WhatsApp."
+    },
+    {
+      "nome": "Cuidados",
+      "descricao": "Orientação para a cicatrização."
+    }
+  ],
+  "estilo": "forte",
+  "passos": [
+    {
+      "titulo": "Conte o que precisa",
+      "texto": "Chame no WhatsApp e explique o que você precisa."
+    },
+    {
+      "titulo": "Receba o orçamento",
+      "texto": "Sem compromisso: você sabe o valor antes de decidir."
+    },
+    {
+      "titulo": "Pode deixar com a gente",
+      "texto": "Combinado o serviço, cuidamos de tudo com atenção."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Orçamento sem compromisso",
+      "texto": "Chame no WhatsApp e tire suas dúvidas."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para pedir um orçamento?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Criciúma?",
+      "resposta": "Sim. Estamos em Criciúma. Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: tatuagem autoral, fine line, cobertura, piercing. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Fazer orçamento",
+  "whatsapp": "5548998333582",
+  "instagram": "@studio.stigma",
+  "endereco": "",
+  "nota_google": "",
+  "avaliacoes": "",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
