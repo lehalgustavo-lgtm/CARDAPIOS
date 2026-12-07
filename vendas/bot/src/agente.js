@@ -75,7 +75,7 @@ function transcricao(c) {
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
 // Todas seguem o mesmo formato claro (quem é + faz cardápio digital + por que eles + pede permissão);
 // muda o jeito de abrir. O bot mede qual gera mais resposta e usa mais a melhor.
-export const ESTRUTURAS_VERSAO = 5;
+export const ESTRUTURAS_VERSAO = 6;
 export const ESTRUTURAS = [
   "apresentação (nome + 'faço cardápios digitais para <tipo de negócio>') → elogio curto e real do gancho → o que o cardápio faz em uma frase → 'posso te mostrar como ficaria o de vocês?'",
   "apresentação (nome + cardápio digital) → por que pensou nessa casa (gancho) → benefício principal do tipo de negócio em uma frase → 'posso te apresentar rapidinho?'",
@@ -399,7 +399,15 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const blocoPortfolio = portfolio.length
     ? `<sites_entregues>\nSites REAIS que você já entregou e o cliente aprovou (prova de verdade: pode mandar UM link quando a pessoa tiver dúvida se o trabalho é bom ou pedir exemplos; de preferência do mesmo ramo):\n${portfolio.map((p) => `- ${p.nome} (${p.nicho || "empresa"}, ${p.cidade || ""}): ${p.url}`).join("\n")}\n</sites_entregues>\n\n`
     : "";
-  const blocoProblema = (contato.produto || "site") === "site" ? blocoArgumento(contato.lead) + "\nSempre ligue o que você escreve a ESSE problema: por que a empresa perde clientes hoje, como o site traz esses clientes e por que isso vira dinheiro (seção 'Venda pelo problema' do roteiro).\n\n" : "";
+  const ehSiteC = (contato.produto || "site") === "site";
+  const demo = contato.lead.demo;
+  const mandouPrevia = Boolean(demo) && contato.historico.some((m) => m.de === "eu" && m.texto.includes(demo));
+  const blocoPrevia = !ehSiteC ? "" : demo
+    ? mandouPrevia
+      ? `<previa>O link da prévia (${demo}) JÁ foi mandado nesta conversa. Não mande de novo, a não ser que a pessoa peça.</previa>\n\n`
+      : `<previa>A primeira mensagem NÃO levou o link: ela pediu permissão para mostrar a prévia do site. Se a pessoa respondeu qualquer coisa que não seja recusa (sim, pode, manda, o que é, quem é você, quanto custa, qualquer pergunta), mande NESTA resposta o link da prévia: ${demo}\nCom uma frase curta: é uma prévia do site da empresa dela, com o nome dela; os textos e fotos são modelo e são trocados pelos reais. Peça para abrir no celular e dizer o que achou. Se ela perguntou outra coisa (preço, prazo), responda também.</previa>\n\n`
+    : `<previa>Esta empresa ainda NÃO tem prévia pronta: não prometa mandar prévia nem link de exemplo. Se a pessoa aceitou ouvir, explique em 2 ou 3 frases como o site resolve o problema dela (aparece no Google, mostra os serviços e as avaliações, leva o cliente direto para o WhatsApp, fica pronto no mesmo dia) e pergunte se faz sentido para ela.</previa>\n\n`;
+  const blocoProblema = blocoPrevia + (ehSiteC ? blocoArgumento(contato.lead) + "\nSempre ligue o que você escreve a ESSE problema: por que a empresa perde clientes hoje, como o site traz esses clientes e por que isso vira dinheiro (seção 'Venda pelo problema' do roteiro).\n\n" : "");
   const ped = blocoProblema + blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);

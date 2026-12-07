@@ -168,74 +168,114 @@ function elogioSite(lead) {
   ]);
 }
 
-// Primeira mensagem: quem é + elogio real → o problema da empresa e por que perde clientes →
-// como o site traz esses clientes → por que vira dinheiro → prévia + pergunta pelo responsável.
-// Sem oferecer "saída".
-export function abordagemSite(config, lead, estrutura, comLink) {
-  const fuso = lead.fuso || config.fuso_horario;
-  const a = argumentoDe(lead);
-  const ola = `${saudacao(fuso)} ${maiuscula(apresentacaoSite(config))}.`;
-  const elogio = elogioSite(lead);
-  const faco = sorteio([
-    "Eu crio sites profissionais para empresas.",
-    "Eu faço sites profissionais para empresas.",
-    "Trabalho criando sites profissionais para empresas.",
-  ]);
-  const e = Number(estrutura) || 0;
-  // 1º balão: apresentação e elogio (a ordem muda)
-  const b1 = (e % 2 ? [ola, elogio, faco] : [ola, faco, elogio]).join(" ");
-  // 2º balão: o problema e como ele faz perder clientes (3 jeitos de abrir)
-  const cena = maiuscula(a.momento) + ".";
-  const problema = [
-    `${problemaDe(lead, /nota\s*\d/i.test(elogio))} E isso pesa, porque ${a.momento}.`,
-    `Uma pergunta: quando alguém pesquisa "${a.busca}" no Google, encontra o site de vocês? ${a.nota ? `${/nota\s*\d/i.test(elogio) ? "Mesmo com essa nota" : `Mesmo com nota ${a.nota} no Google`}, a resposta hoje é não: ainda não existe um site de vocês para o cliente ver os serviços e chamar no WhatsApp.` : "Hoje a resposta é não."} ${cena} Esse cliente está procurando exatamente o que vocês fazem, e acaba indo para outro.`,
-    `${cena} Hoje, quem faz essa pesquisa em ${a.cidade} não encontra um site de vocês${a.nota && !/nota\s*\d/i.test(elogio) ? `, mesmo com a nota ${a.nota} no Google` : ""}, e esse cliente vai para quem aparece.`,
-  ][Math.floor(e / 2) % 3];
-  const como = sorteio([
-    "O site resolve isso: ele é preparado para o Google, mostra os serviços, o endereço e as avaliações, e cada botão abre o WhatsApp de vocês com a mensagem pronta. A pessoa pesquisa, vê que vocês são bons e chama na hora.",
-    "É isso que o site resolve: ele é preparado para o Google e mostra os serviços, o endereço e as avaliações. Com um toque, o cliente cai no WhatsApp de vocês com a mensagem pronta, em vez de chamar o concorrente.",
-    "Com o site, vocês passam a ter uma vitrine aberta 24 horas: preparada para o Google, com os serviços, o endereço e um botão que leva o cliente direto para o WhatsApp de vocês, com a mensagem pronta.",
-  ]);
-  const b2 = `${problema}\n\n${como}`;
-  // 3º balão: dinheiro + prévia + responsável
-  const ganho = sorteio([
-    `E a conta é simples: ${a.valor}. O site é pagamento único, sem mensalidade, então basta um cliente novo para ele se pagar. Todo cliente depois disso é lucro.`,
-    `Pensa no retorno: ${a.valor}. Como o site é pagamento único, sem mensalidade, um único cliente novo já paga o investimento, e o resto vira lucro para vocês.`,
-  ]);
-  const responsavel = sorteio([
-    "Estou falando com o responsável pela empresa?",
-    "Você é o responsável pela empresa?",
-    "Consigo falar com o responsável pela empresa?",
-  ]);
-  const link = lead.demo;
-  const nome = String(lead.nome || "").trim();
-  if (!comLink || !link) return [b1, b2, `${ganho}\n\nPosso mostrar como ficaria o site de vocês? ${responsavel}`];
-  const fraseLink = sorteio([
-    `Para você ver na prática, montei uma prévia do site de vocês, já com o nome ${nome} e o WhatsApp da empresa: ${link}`,
-    `Já deixei pronta uma prévia do site de vocês, para você ver como fica: ${link}`,
-    `Fiz uma prévia do site de vocês, com o nome ${nome}, para você ver na prática: ${link}`,
-  ]);
-  return [b1, b2, `${ganho}\n\n${fraseLink}\n\n${responsavel}`];
+// ---------- primeira mensagem de SITES ----------
+// Uma mensagem só, curta, no estilo de quem escreve à mão: elogio real → o problema (quem pesquisa no
+// Google não acha a empresa, vai para o concorrente ou acha que ela é menor do que é) → como o site
+// resolve, em uma frase → pede PERMISSÃO para mostrar a prévia. Sem link (mensagem com link para quem
+// não te conhece parece spam); a prévia vai quando a pessoa responder.
+
+// "Patrícia Marques (Psicóloga clínica)" -> "Patrícia Marques"; "Barbearia X - Centro" -> "Barbearia X"
+export function nomeCurto(nome) {
+  let n = String(nome || "").replace(/\s*[\(\[].*?[\)\]]\s*/g, " ").split(/\s+[-|–—]\s+|\s*\|\s*/)[0].replace(/\s+/g, " ").trim();
+  if (n.length > 42) n = n.split(" ").slice(0, 4).join(" ");
+  return n || String(nome || "").trim();
+}
+// profissional que atende em nome próprio (psicóloga, nutricionista...): fala com a pessoa, no singular
+const LIBERAIS = /psic|nutri|personal|fot[óo]graf|advoca|advogad|fisio|dentist|m[ée]dic|terapeut|coach|tatua/i;
+const EMPRESA = /cl[ií]nica|consult[óo]rio|studio|est[úu]dio|espa[çc]o|instituto|centro|escrit[óo]rio|advogados|associados|ltda|odonto|&|grupo|equipe|academia|barbearia|sal[ãa]o|pet|oficina|loja|ateli/i;
+export function pessoaDe(lead) {
+  const n = nomeCurto(lead.nome);
+  if (!LIBERAIS.test(lead.nicho || "") || EMPRESA.test(n)) return null;
+  const palavras = n.replace(/^(dra?\.?|doutora?|psic[óo]log[ao]|nutricionista|personal)\s+/i, "").split(" ");
+  const primeiro = palavras[0] || "";
+  return /^[A-ZÁÉÍÓÚÂÊÔÃÕÇ][a-záéíóúâêôãõç]{2,}$/.test(primeiro) && palavras.length >= 2 ? primeiro : null;
 }
 
-// Follow-up: cada um traz UM argumento novo e bem explicado (na ordem), sempre ligado ao problema da empresa.
+function elogioCurto(lead, empresa, voce) {
+  const g = ganchoLimpo(lead.gancho);
+  const nota = g.match(/nota\s*(\d,\d)/i);
+  if (nota) {
+    const av = g.match(/(\d[\d.]*)\s*\+?\s*avalia/i);
+    return sorteio([
+      `vi que ${voce ? "você tem" : "vocês têm"} nota ${nota[1]} no Google${av ? ` com mais de ${av[1]} avaliações` : ""}, parabéns pelo trabalho`,
+      `vi a nota ${nota[1]} ${voce ? "que você tem" : "da " + empresa} no Google${av ? `, com mais de ${av[1]} avaliações` : ""}, e curti muito`,
+    ]);
+  }
+  if (g && ganchoEhFrase(g) && g.length <= 110) return `vi que ${voce ? g.replace(/^voc[eê]s\s+(t[eê]m|s[ãa]o|fazem|oferecem|atendem|trabalham)/i, (m, v) => "você " + ({ "têm": "tem", "tem": "tem", "são": "é", "sao": "é", "fazem": "faz", "oferecem": "oferece", "atendem": "atende", "trabalham": "trabalha" }[v.toLowerCase()] || v)) : g} ${/trabalho/i.test(g) ? ", parabéns" : ", parabéns pelo trabalho"}`;
+  return voce ? `vi o seu perfil e curti muito o seu trabalho` : `vi o perfil da ${empresa} e curti muito o trabalho de vocês`;
+}
+
+export function abordagemSite(config, lead, estrutura) {
+  const fuso = lead.fuso || config.fuso_horario;
+  const a = argumentoDe(lead);
+  const empresa = nomeCurto(lead.nome);
+  const pessoa = pessoaDe(lead);
+  const v = pessoa
+    ? { vcs: "você", tem: "tem", de: "seu", da: `o seu trabalho`, deVcs: "seu", aparece: "você aparece", fica: "você fica" }
+    : { vcs: "vocês", tem: "têm", de: "de vocês", da: `a ${empresa}`, deVcs: "de vocês", aparece: `a ${empresa} aparece`, fica: "vocês ficam" };
+  const per = periodo(fuso);
+  const oi = pessoa
+    ? sorteio([`Oi, ${pessoa}, tudo bem?`, `Olá, ${pessoa}, tudo bem?`, `${per}, ${pessoa}! Tudo bem?`])
+    : sorteio(["Oi, tudo bem?", "Olá, tudo bem?", `${per}, tudo bem?`, `${per}! Tudo bem?`]);
+  const eu = (() => {
+    const nome = config.vendedor?.nome || "";
+    const marca = marcaDeSite(config);
+    return nome ? sorteio([`Aqui é o ${nome}${marca ? `, da ${marca}` : ""}.`, `Meu nome é ${nome}${marca ? `, da ${marca}` : ""}.`]) : "";
+  })();
+  const elogio = maiuscula(elogioCurto(lead, empresa, !!pessoa));
+  const temNota = /nota\s*\d/i.test(elogio);
+  const comPrevia = Boolean(lead.demo);
+  // o pedido de permissão (com prévia pronta, oferece a prévia)
+  const pedir = comPrevia
+    ? sorteio([
+        `Inclusive já montei uma prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`} para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} como ficaria. Posso te mandar?`,
+        `Já deixei pronta uma prévia de como ficaria o ${pessoa ? "seu site" : "site de vocês"}. Faz sentido eu te mandar para dar uma olhada?`,
+        `Posso te mostrar em 2 minutos como ficaria? Já deixei uma prévia pronta ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}.`,
+      ])
+    : sorteio([
+        `Posso te explicar em 2 minutos como um site simples transforma essas pesquisas em pedidos de orçamento no ${pessoa ? "seu WhatsApp" : "WhatsApp de vocês"}?`,
+        `Faz sentido eu te explicar rapidamente como funciona?`,
+        `Posso te explicar como funciona? Leva 2 minutos.`,
+      ]);
+  const busca = `"${a.busca}"`;
+  const textos = [
+    // 0) elogio → não tem site → concorrente → permissão (como o seu modelo 1)
+    `${oi} ${elogio}. Percebi que ${v.vcs} ainda não ${v.tem} um site próprio, e hoje muita gente pesquisa no Google antes de fechar e acaba indo no concorrente que aparece primeiro. ${pedir}`,
+    // 1) perda de oportunidade e credibilidade (como o seu modelo 2)
+    `${oi} Quando um cliente pesquisa ${busca} no Google e ${pessoa ? `não encontra um site com o seu nome, ele costuma confiar menos e escolher outro profissional que aparece com tudo organizado${a.nota && !temNota ? `, mesmo você tendo nota ${a.nota} no Google` : ""}` : `não encontra um site claro da ${empresa}, ele costuma achar que a empresa é menor ou menos estruturada do que realmente é${a.nota && !temNota ? `, mesmo com a nota ${a.nota} no Google` : ""}`}. Eu ajudo negócios locais a ter uma vitrine profissional, que passa confiança e leva o cliente direto para o WhatsApp. ${pedir}`,
+    // 2) apresentação → elogio → o cliente que vai para o concorrente
+    `${oi} ${eu} ${elogio}. Notei só uma coisa: quem procura ${busca} no Google não encontra um site ${v.de}, e esse cliente acaba fechando com quem aparece primeiro. ${pedir}`,
+    // 3) pergunta que faz pensar
+    `${oi} ${elogio}. Uma pergunta rápida: quando alguém pesquisa ${busca} no Google, encontra ${pessoa ? "você" : `a ${empresa}`}? Sem site próprio, a maioria desses clientes acaba indo para o concorrente. ${pedir}`,
+    // 4) Instagram não basta (ou a confiança de quem pesquisa)
+    lead.instagram
+      ? `${oi} ${elogio}. O Instagram funciona muito bem para quem já ${pessoa ? "te segue" : "segue vocês"}, mas quem pesquisa no Google antes de contratar não encontra um site ${v.de} e acaba escolhendo outro. ${pedir}`
+      : `${oi} ${eu} ${elogio}. Hoje quase todo mundo pesquisa no Google antes de contratar, e quem não tem site passa menos confiança e perde esse cliente para o concorrente. ${pedir}`,
+    // 5) o site como vendedor 24 horas
+    `${oi} ${elogio}. Percebi que ${v.vcs} ainda não ${v.tem} site, e é por ele que muita gente decide quem chamar: pesquisa ${busca}, vê os serviços, as avaliações e chama no WhatsApp, inclusive à noite e no fim de semana. ${pedir}`,
+  ];
+  return [textos[(Number(estrutura) || 0) % textos.length].replace(/\s+/g, " ").replace(/\s+([,.?!])/g, "$1").trim()];
+}
+
+// Follow-up: curto, um argumento por vez, sempre terminando com uma pergunta fácil de responder.
+// O primeiro (se a prévia ainda não foi mandada) já entrega a prévia: valor antes de pedir de novo.
 export function followupSite(config, lead, n = 0, mandouLink = true) {
   const a = argumentoDe(lead);
+  const empresa = nomeCurto(lead.nome);
+  const pessoa = pessoaDe(lead);
   const per = periodo(lead.fuso || config.fuso_horario);
-  const abre = sorteio([`${per}!`, "Olá!", `${per}, tudo bem?`]);
-  const quem = sorteio(["Você é o responsável pela empresa?", "Consigo falar com o responsável pela empresa?", "Posso falar com o responsável pela empresa?"]);
+  const abre = pessoa ? sorteio([`${per}, ${pessoa}!`, `Oi, ${pessoa}!`]) : sorteio([`${per}!`, "Oi!", `${per}, tudo bem?`]);
+  const vcs = pessoa ? "você" : "vocês";
+  const zap = pessoa ? "seu WhatsApp" : "WhatsApp de vocês";
+  const ver = lead.demo ? `Quer ver como ficaria o ${pessoa ? "seu" : "de vocês"}?` : "Faz sentido conversarmos?";
+  if (!mandouLink && lead.demo && (Number(n) || 0) === 0)
+    return [`${abre} Para facilitar, já deixei pronta a prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`}: ${lead.demo}\nDá uma olhada quando puder e me diz o que achou?`];
   const angulos = [
-    // 1) a cena de busca e o cliente perdido
-    `Fiquei pensando em vocês: ${a.momento}. Sem site, esse cliente está procurando exatamente o que vocês fazem e não encontra vocês. É esse cliente que o site traz.${mandouLink ? " A prévia que montei mostra como ficaria." : ""} ${quem}`,
-    // 2) a conta do dinheiro
-    `Uma conta rápida: ${a.valor}. O site é pagamento único, sem mensalidade, então basta UM cliente novo para ele se pagar. Do segundo em diante, é dinheiro a mais no caixa de vocês. ${quem}`,
-    // 3) como funciona na prática (o caminho até o WhatsApp)
-    `Explicando melhor como o site traz cliente: a pessoa pesquisa "${a.busca}", encontra o site de vocês, vê os serviços${a.nota ? `, a nota ${a.nota} no Google` : ""} e o endereço, e com um toque já cai no WhatsApp de vocês com a mensagem pronta. E funciona 24 horas, inclusive quando vocês estão fechados. ${quem}`,
-    // 4) confiança e facilidade
-    `Hoje o cliente pesquisa antes de escolher, e quem tem site passa mais confiança do que quem só tem rede social. Para vocês não dá trabalho nenhum: me mandam as fotos e as informações, e eu deixo o site pronto no mesmo dia. ${quem}`,
+    `${abre} Só retomando: hoje quem pesquisa "${a.busca}" no Google encontra os concorrentes e não encontra ${pessoa ? "você" : `a ${empresa}`}. Um site simples resolve isso e leva o cliente direto para o ${zap}. Faz sentido conversarmos?`,
+    `${abre} Pensa assim: ${a.valor}. Como o site é pagamento único, sem mensalidade, um cliente novo já paga o investimento. ${ver}`,
+    `${abre} Sei que a rotina é corrida, por isso eu faço tudo: ${vcs} me ${pessoa ? "manda" : "mandam"} as fotos e as informações por aqui e o site fica pronto no mesmo dia. ${lead.demo ? "Posso te mostrar como ficaria?" : "Faz sentido para vocês?"}`,
+    `${abre} Quem pesquisa no Google antes de contratar confia mais em quem tem site, e é ele que leva esse cliente até o ${zap}. ${mandouLink && lead.demo ? "A prévia que te mandei continua no ar. O que achou?" : lead.demo ? "Posso te mandar a prévia que montei?" : "Posso te explicar como funciona?"}`,
   ];
-  // cada empresa começa num ângulo diferente (fixo pelo nome) e os próximos follow-ups seguem a ordem
   const semente = [...String(lead.nome || "")].reduce((t, c) => t + c.charCodeAt(0), 0);
-  const corpo = angulos[(semente + (Number(n) || 0)) % angulos.length];
-  return [`${abre} ${corpo}`];
+  return [angulos[(semente + (Number(n) || 0)) % angulos.length].replace(/\s+([,.?!])/g, "$1")];
 }
