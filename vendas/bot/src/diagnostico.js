@@ -132,6 +132,7 @@ if (claudeOk && prov === "assinatura") {
     const { buscarLote } = await import("./buscador.js");
     const n = await buscarLote(config, 10);
     if (n > 0) ok(`${n} empresa(s) nova(s) encontrada(s) e colocada(s) na fila (data/leads-auto.csv)`);
+    else if (n < 0) falhou(`as cidades escolhidas (${(b.cidades || []).join(", ")}) já foram todas pesquisadas nesta semana. Rode o Instalar e aperte Enter na pergunta das cidades para buscar no Brasil todo.`);
     else info("esta busca não trouxe empresas novas (acontece em algumas cidades e tipos de negócio; o bot passa para a próxima)");
   } catch (e) {
     falhou(`a busca deu erro: ${e.message}`);

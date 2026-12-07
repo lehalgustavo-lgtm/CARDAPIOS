@@ -171,7 +171,19 @@ function proximaBusca(b, config) {
       if (!b.feitos[k] || new Date(b.feitos[k]).getTime() < limite) opcoes.push({ cidade, nicho, k });
     }
   }
-  if (!opcoes.length) return null;
+  if (!opcoes.length) {
+    // poucas cidades escolhidas: tudo já foi pesquisado nos últimos 60 dias. Volta às combinações mais
+    // antigas (pesquisadas há mais de 7 dias): aparecem empresas novas e a pesquisa sai diferente.
+    const semana = Date.now() - 7 * 24 * 3600 * 1000;
+    const antigas = [];
+    for (const cidade of cidades) for (const nicho of nichos) {
+      const k = `${cidade[0]}|${nicho}`;
+      if (new Date(b.feitos[k] || 0).getTime() < semana) antigas.push({ cidade, nicho, k, em: new Date(b.feitos[k] || 0).getTime() });
+    }
+    if (!antigas.length) return null;
+    antigas.sort((x, y) => x.em - y.em);
+    return antigas[Math.floor(Math.random() * Math.min(5, antigas.length))];
+  }
   // espalha: cidade menos usada recentemente primeiro, com um pouco de sorte
   const usoCidade = {};
   for (const k of Object.keys(b.feitos)) usoCidade[k.split("|")[0]] = (usoCidade[k.split("|")[0]] ?? 0) + 1;
@@ -186,8 +198,8 @@ export async function buscarLote(config, quantos = 10) {
   const b = estadoBusca();
   const alvo = proximaBusca(b, config);
   if (!alvo) {
-    E.log("Busca: todas as cidades e tipos de negócio foram pesquisados nos últimos 60 dias.");
-    return 0;
+    E.log("Busca: todas as cidades e tipos de negócio escolhidos já foram pesquisados nesta semana. Para achar mais, deixe a busca no Brasil todo (rode o Instalar e aperte Enter na pergunta das cidades).");
+    return -1;
   }
   const [cidade, uf, fuso] = alvo.cidade;
   const jaTenho = [...new Set(conhecidos().porCidade[cidadeChave(cidade)] || [])].slice(-120);

@@ -12,7 +12,9 @@ import makeWASocket, {
 import qrcode from "qrcode-terminal";
 import pino from "pino";
 import fs from "node:fs";
-import { execFile } from "node:child_process";
+import { execFile, execFileSync } from "node:child_process";
+import os from "node:os";
+import path from "node:path";
 import * as E from "./estado.js";
 import { decidir, pareceOptout, ESTRUTURAS, ESTRUTURAS_VERSAO } from "./agente.js";
 import { aprenderComConversa, estudarUmTema, textoAprendizado, escolherAbertura } from "./aprendizados.js";
@@ -426,6 +428,7 @@ async function montarPrevias(leads) {
   E.salvar();
 }
 
+let errosPrevias = 0, ultimoErroPrevias = "";
 async function vigiarDemos() {
   if (!demosLigadas()) {
     E.log("Prévia do site desligada (falta conectar o GitHub): as mensagens saem sem link.");
@@ -444,10 +447,14 @@ async function vigiarDemos() {
       // mantém umas 8 prévias à frente dos envios; monta em lotes (um commit só)
       if (prontas < 8 && faltam.length) await montarPrevias(faltam.slice(0, 10));
       else espera = 2 * 60_000;
+      errosPrevias = 0;
+      ultimoErroPrevias = "";
     } catch (e) {
       E.log("Erro ao montar as prévias de site:", e.message);
       espera = 10 * 60_000;
-      if (/token|permiss/i.test(e.message)) {
+      ultimoErroPrevias = e.message.slice(0, 160);
+      // falhou de novo (qualquer motivo): as empresas saem sem o link da prévia, em vez de ficarem presas
+      if (/token|permiss/i.test(e.message) || ++errosPrevias >= 2) {
         // sem acesso ao GitHub: marca a fila para sair sem link, em vez de travar
         const est = E.estadoAtual();
         for (const l of E.proximosLeads().filter(leadDeSite).slice(0, 10)) est.demos[E.soDigitos(l.telefone)] ??= { achou: false, erro: e.message.slice(0, 120), em: new Date().toISOString() };
@@ -487,7 +494,7 @@ async function vigiarEstudo() {
 }
 
 // ---------- busca automática de leads ----------
-let errosBusca = 0, avisoBusca = 0;
+let errosBusca = 0, avisoBusca = 0, ultimaBusca = null;
 async function vigiarBusca() {
   if ((config.ia?.provedor || "assinatura") !== "assinatura" || config.busca?.ativa === false) {
     E.log("Busca automática de leads desligada (precisa do Claude da assinatura).");
@@ -506,12 +513,15 @@ async function vigiarBusca() {
       else if (naFila >= 400) E.log(`Busca: pausada, já há ${naFila} empresas na fila esperando mensagem.`);
       if (hoje.leads < meta && hoje.buscas < maxBuscas && naFila < 400) {
         const novos = await buscarLote(config, 10);
+        ultimaBusca = { em: Date.now(), texto: novos < 0 ? `as cidades escolhidas (${(config.busca?.cidades || []).join(", ")}) já foram todas pesquisadas nesta semana; deixe a busca no Brasil todo para achar mais` : `${novos} empresa(s) nova(s)` };
+        if (novos < 0) espera = 3 * 3600_000;
         if (novos > 0) acordarAgendador();
-        espera = aleatorio(2, 5) * 60 * 1000;
+        if (novos >= 0) espera = aleatorio(2, 5) * 60 * 1000;
       }
       errosBusca = 0;
     } catch (e) {
       E.log("Erro na busca de leads:", e.message);
+      ultimaBusca = { em: Date.now(), texto: `ERRO: ${e.message.slice(0, 160)}` };
       espera = 30 * 60 * 1000;
       // avisa você no WhatsApp (no máximo a cada 6 horas), em vez de falhar em silêncio
       if (++errosBusca >= 2 && Date.now() - avisoBusca > 6 * 3600_000) {
@@ -531,6 +541,7 @@ async function agendador() {
     let espera = 60_000;
     try {
       if (sock?.user) espera = await passoDoAgendador();
+      await conferirSilencio();
     } catch (e) {
       E.log("Erro no agendador:", e.message);
       espera = 2 * 60 * 1000;
@@ -949,9 +960,90 @@ async function saldoPago(c, valor) {
   await avisarDono(`💰 ${c.lead.nome} pagou a segunda metade${valor ? ` (${reais(valor)})` : ""}. Site quitado: ${cl.url}`);
 }
 
+
+// ---------- status pelo WhatsApp, aviso quando o bot fica parado e atualização a distância ----------
+const VERSAO = (() => { try { return fs.readFileSync(E.caminho("..", "VERSAO.txt"), "utf8").trim(); } catch { return "?"; } })();
+const haQuanto = (t) => { const m = Math.round((Date.now() - t) / 60_000); return m < 60 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} dias`; };
+
+// Por que não está saindo mensagem para empresas novas agora? ("" = está enviando normalmente)
+function motivoParado() {
+  const est = E.estadoAtual();
+  if (!sock?.user) return "o WhatsApp está desconectado";
+  if (est.saude?.pausado_ate && Date.now() < new Date(est.saude.pausado_ate).getTime())
+    return `pausado por segurança até ${new Date(est.saude.pausado_ate).toLocaleString("pt-BR")} (alguém reclamou: ${est.saude.ultima_reclamacao?.quem || "?"})`;
+  const fila = E.proximosLeads().filter(leadDeSite);
+  if (!fila.length) {
+    const b = ultimaBusca ? ` Última busca (há ${haQuanto(ultimaBusca.em)}): ${ultimaBusca.texto}.` : " A busca ainda não terminou nenhuma pesquisa desde que o bot ligou.";
+    return `não há empresas na fila: a busca ainda não achou nenhuma.${b}`;
+  }
+  if (E.enviosHoje(FUSO) >= limiteDeHoje()) return `limite de hoje atingido (${E.enviosHoje(FUSO)}/${limiteDeHoje()}, aquecimento do número). Amanhã sobe.`;
+  const naHora = fila.filter((l) => naJanela(fusoDo(l)));
+  if (!naHora.length) return "fora do horário de envio (8h às 21h no horário de cada cidade)";
+  if (!naHora.some(previaPronta)) return `esperando as prévias dos sites ficarem prontas (${naHora.length} empresa(s))${ultimoErroPrevias ? `. Último erro ao montar: ${ultimoErroPrevias}` : ""}`;
+  return "";
+}
+
+function statusTexto() {
+  const est = E.estadoAtual();
+  const cs = Object.values(est.contatos || {});
+  const conta = (f) => cs.filter(f).length;
+  const fila = E.proximosLeads().filter(leadDeSite);
+  const hoje = achadosHoje(FUSO);
+  const ultimoEnvio = Math.max(0, ...(est.envios_recentes ?? []));
+  const motivo = motivoParado();
+  return [
+    `📊 Status do bot (versão ${VERSAO})`,
+    `WhatsApp: ${sock?.user ? "conectado ✅" : "desconectado ❌"}`,
+    `Empresas novas abordadas hoje: ${E.enviosHoje(FUSO)}/${limiteDeHoje()}${ultimoEnvio ? ` (última mensagem há ${haQuanto(ultimoEnvio)})` : ""}`,
+    `Fila: ${fila.length} empresa(s) esperando a primeira mensagem`,
+    `Busca hoje: ${hoje.leads} empresa(s) em ${hoje.buscas} busca(s)${ultimaBusca ? ` | última há ${haQuanto(ultimaBusca.em)}: ${ultimaBusca.texto}` : ""}`,
+    `Conversas: ${conta((c) => c.etapa === "abordado")} abordadas, ${conta((c) => ["interessado", "diagnostico", "proposta", "negociacao"].includes(c.etapa))} em negociação, ${conta((c) => ["fechamento", "aguardando_pagamento"].includes(c.etapa))} aguardando pagamento, ${conta((c) => c.cliente)} cliente(s)`,
+    motivo ? `⚠️ Por que não está mandando agora: ${motivo}` : "✅ Mandando mensagens normalmente.",
+  ].join("\n");
+}
+
+// Avisa você se passar 3 horas sem nenhuma mensagem para empresa nova, quando deveria estar enviando.
+let avisoSilencio = 0;
+const ligouEm = Date.now();
+async function conferirSilencio() {
+  const est = E.estadoAtual();
+  const ultimo = Math.max(ligouEm, ...(est.envios_recentes ?? []));
+  if (Date.now() - ultimo < 3 * 3600_000 || Date.now() - avisoSilencio < 6 * 3600_000) return;
+  const motivo = motivoParado();
+  if (!motivo || /fora do horário|limite de hoje/.test(motivo)) return;
+  avisoSilencio = Date.now();
+  await avisarDono(`⚠️ Faz ${haQuanto(ultimo)} que não mando mensagem para nenhuma empresa nova.\nMotivo: ${motivo}\nMande "status" para ver mais.`).catch(() => {});
+}
+
+// Baixa a versão mais nova do pacote (GitHub), troca os arquivos (config, conversas e WhatsApp ficam) e reinicia.
+const URL_PACOTE = config.atualizacao?.url || "https://raw.githubusercontent.com/lehalgustavo-lgtm/CARDAPIOS/main/vendas/Mesa-Digital.zip";
+async function autoAtualizar() {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "mesa-atualizar-"));
+  const zip = path.join(tmp, "pacote.zip");
+  const r = await fetch(`${URL_PACOTE}?t=${Date.now()}`);
+  if (!r.ok) throw new Error(`não consegui baixar a versão nova (HTTP ${r.status})`);
+  fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+  execFileSync("unzip", ["-q", "-o", zip, "-d", tmp], { timeout: 120_000 });
+  const novo = path.join(tmp, "mesa-digital");
+  if (!fs.existsSync(path.join(novo, "bot", "src", "index.js"))) throw new Error("o pacote baixado veio incompleto");
+  const versaoNova = (() => { try { return fs.readFileSync(path.join(novo, "VERSAO.txt"), "utf8").trim(); } catch { return "?"; } })();
+  const raiz = E.caminho("..");
+  const pkg = (d) => { try { return fs.readFileSync(path.join(d, "bot", "package.json"), "utf8"); } catch { return ""; } };
+  const mudouPacotes = pkg(novo) !== pkg(raiz);
+  execFileSync("cp", ["-R", `${novo}/.`, `${raiz}/`], { timeout: 120_000 });
+  if (mudouPacotes) {
+    const env = { ...process.env, PATH: `${path.dirname(process.execPath)}:${process.env.PATH}` };
+    execFileSync("npm", ["install", "--omit=dev", "--no-audit", "--no-fund"], { cwd: E.caminho(), env, timeout: 10 * 60_000, stdio: "ignore" });
+  }
+  fs.rmSync(tmp, { recursive: true, force: true });
+  return versaoNova;
+}
+
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar)\b/i;
 const AJUDA = `Comandos (mande para este número):
+• status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
+• atualizar → o bot baixa a versão mais nova e reinicia sozinho (não precisa do Mac na mão)
 • pago 19999999999 → a empresa pagou o site: o bot pede o material e monta o site (escreva "pago 19999999999 entrada" se foi só a metade). Se ela já é cliente, registra a segunda metade
 • (cardápio) pago 19999999999 → o restaurante pagou: o bot confirma WhatsApp e mesas, ativa o cardápio e passa a atender as mudanças. Se o lead não tinha link de demonstração: pago 19999999999 nome-do-cardapio
 • parar 19999999999 → o bot para de responder esse contato
@@ -992,6 +1084,20 @@ async function comandoDoDono(texto) {
   const numero = E.soDigitos(partes.filter((p) => p !== slugDado).join(""));
   const responderDono = (t) => avisarDono(t);
 
+  if (cmd === "status" || /^situa/.test(cmd)) return responderDono(statusTexto());
+  if (cmd === "atualizar") {
+    await responderDono(`⏳ Baixando a versão mais nova (agora: ${VERSAO})...`);
+    try {
+      const v = await autoAtualizar();
+      await responderDono(`✅ Atualizado para a versão ${v}. Reiniciando o bot (leva uns 30 segundos). Depois mande "status".`);
+      E.log(`Atualizado para ${v}: reiniciando.`);
+      E.salvar();
+      setTimeout(() => process.exit(75), 3000); // 75 = "reinicie": o Iniciar.command (e o servidor) ligam de novo
+    } catch (e) {
+      await responderDono(`❌ Não consegui atualizar: ${e.message}`);
+    }
+    return;
+  }
   if (!["pago", "paga", "pagou", "voltar", "parar"].includes(cmd)) return responderDono(AJUDA);
   let c = acharPorNumero(numero);
 
@@ -1360,7 +1466,10 @@ async function conectar() {
         return;
       }
       agendador();
-      if (!vigiaIniciada) { vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); vigiarEstudo(); }
+      if (!vigiaIniciada) {
+        vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); vigiarEstudo();
+        setTimeout(() => avisarDono(`✅ Bot ligado (versão ${VERSAO}). Mande "status" a qualquer hora para ver o que ele está fazendo.`).catch(() => {}), 20_000);
+      }
     }
     if (connection === "close") {
       const codigo = lastDisconnect?.error?.output?.statusCode;
