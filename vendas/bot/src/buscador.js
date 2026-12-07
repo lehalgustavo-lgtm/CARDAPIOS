@@ -114,6 +114,13 @@ export function celular(t) {
   return /^55[1-9]\d9\d{8}$/.test(d) ? d : null;
 }
 
+// Endereço vai para a prévia do site: só fica se vier limpo (sem "a confirmar", notas ou CEP solto).
+function enderecoLimpo(e, cidade = "") {
+  const t = String(e || "").trim();
+  if (!t || /n[aã]o (encontrad|informad|confirmad)|a confirmar|verificar|incert|outra listagem|\?/i.test(t)) return "";
+  return t.replace(/\s*\([^)]*\)\s*/g, " ").replace(/,?\s*-?\s*\d{5}-?\d{3}\s*$/, "").replace(/\s*[-,/]\s*[A-Z]{2}\s*$/, "").replace(new RegExp(`\\s*[-,]\\s*${cidade.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "").replace(/\s+/g, " ").trim().slice(0, 120);
+}
+
 const aspas = (v) => {
   const s = String(v ?? "").replace(/[\r\n]+/g, " ").trim();
   return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -182,16 +189,21 @@ export async function buscarLote(config, quantos = 10) {
   }
   const [cidade, uf, fuso] = alvo.cidade;
   const jaTenho = [...new Set(conhecidos().porCidade[cidadeChave(cidade)] || [])].slice(-120);
-  const pedido = `Ache até ${quantos} empresas do tipo "${alvo.nicho}" em ${cidade} (${uf}) que NÃO TENHAM SITE PRÓPRIO (podem ter só Instagram, Facebook, perfil no Google ou link de agendamento) e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
+  const pedido = `Ache ${quantos} empresas do tipo "${alvo.nicho}" em ${cidade} (${uf}) que NÃO TENHAM SITE PRÓPRIO (podem ter só Instagram, Facebook, perfil no Google ou página em plataforma de agendamento) e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
 
-Procure no Google Maps/perfil da empresa, Instagram, Facebook e guias locais. Para cada uma:
-- confira que não tem site próprio (o perfil do Google e o Instagram não mostram site, ou o "site" é só Instagram/Linktree/WhatsApp)
+Como pesquisar (faça VÁRIAS buscas; não pare na primeira):
+1. Busque variações como: "${alvo.nicho} ${cidade} whatsapp", "${alvo.nicho} ${cidade} instagram", "${alvo.nicho} em ${cidade} (99" e "${alvo.nicho}" + nomes de bairros de ${cidade}.
+2. Olhe guias e plataformas que mostram celular: Instagram (bio), Facebook, Google Maps, GuiaMais, Solutudo, Apontador, Fresha, Booksy, Trinks, Doctoralia, Telelistas, páginas de "melhores de ${cidade}".
+3. Muitos resultados só têm telefone fixo: ignore esses e continue procurando até ter ${quantos} empresas com celular, ou até ter feito pelo menos 12 buscas.
+
+Para cada empresa:
+- confira que não tem site próprio (o perfil do Google e o Instagram não mostram site, ou o "site" é só Instagram, Linktree, WhatsApp ou página de plataforma)
 - telefone exatamente como aparece na fonte (só celular com DDD, que começa com 9 depois do DDD)
-- fonte: o link onde esse telefone aparece
-- gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar numa mensagem, escrito para completar a frase "Vi que ..." (ex.: "vocês têm nota 4,9 no Google com mais de 300 avaliações", "o trabalho de vocês com coloração é muito elogiado"). Nada inventado.
-- nota_google, avaliacoes e endereco: só se você viu (vão para a prévia do site deles).
+- fonte: o link (URL) onde esse telefone aparece
+- gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar, escrito para completar a frase "Vi que ..." Prefira, nesta ordem: nota e avaliações no Google; algo que os clientes elogiam; uma especialidade ou serviço que eles destacam; tempo de mercado que ELES divulgam. Ex.: "vocês têm nota 4,9 no Google com mais de 300 avaliações", "o trabalho de vocês com coloração é muito elogiado". Nada inventado.
+- nota_google, avaliacoes e endereco: só se você viu. Endereço é só a rua, número e bairro, sem comentários; se houver dúvida sobre o endereço, deixe vazio.
 
-Deixe de fora: redes e franquias grandes, quem já tem site próprio, empresas fechadas definitivamente, e qualquer uma em que você não tenha certeza do número. Prefira qualidade a quantidade.${jaTenho.length ? `
+Deixe de fora: redes e franquias grandes, quem já tem site próprio, empresas fechadas definitivamente, e qualquer uma em que você não tenha certeza do número.${jaTenho.length ? `
 
 Estes eu JÁ TENHO em ${cidade}: não traga nenhum deles de novo (procure outros):
 ${jaTenho.join("; ")}` : ""}`;
@@ -246,7 +258,7 @@ ${jaTenho.join("; ")}` : ""}`;
       produto: "site",
       nota_google: /^\d[.,]\d$/.test(String(l.nota_google || "").trim()) ? String(l.nota_google).trim().replace(".", ",") : "",
       avaliacoes: String(l.avaliacoes || "").replace(/\D/g, ""),
-      endereco: l.endereco && !/n[aã]o (encontrad|informad)/i.test(l.endereco) ? l.endereco.trim() : "",
+      endereco: enderecoLimpo(l.endereco, cidade),
     };
     novas.push(COLUNAS.map((c) => aspas(linha[c])).join(","));
   }

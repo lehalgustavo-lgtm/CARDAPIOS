@@ -98,6 +98,8 @@ if (JSON.stringify(base.limites.dias_semana) === "[1,2,3,4,5]") base.limites.dia
 // v3: o exemplo de cardápio vai já na primeira mensagem (pedido do dono do bot)
 if (!base.limites.migrado_link_v3) { base.limites.link_na_primeira_mensagem = true; base.limites.migrado_link_v3 = true; }
 base.busca = { ...exemplo.busca, ...(atual.busca || {}) };
+// v2 da busca: rende ~1,7 lead por busca; 40 buscas por dia para chegar na meta
+if (!base.busca.migrado_busca_v2) { if ((base.busca.max_buscas_por_dia ?? 25) <= 25) base.busca.max_buscas_por_dia = 40; base.busca.migrado_busca_v2 = true; }
 console.log(`
 O bot acha empresas sem site pelo Brasil todo e aborda aos poucos, para proteger o número:
 começa com ${base.limites.aquecimento.inicio} por dia e sobe ${base.limites.aquecimento.aumento_por_dia} por dia até a meta.`);

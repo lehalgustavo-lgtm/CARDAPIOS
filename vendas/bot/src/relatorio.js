@@ -48,6 +48,18 @@ try {
     console.log("\nLeads achados pela busca automática (últimos 7 dias):");
     for (const [d, v] of ult) console.log(`  ${d}  ${v.leads} leads em ${v.buscas} buscas`);
   }
+} catch {
+  console.log("\n⚠️  A busca automática de leads ainda não rodou. Ela começa quando o bot conecta no WhatsApp (Iniciar.command)");
+  console.log("   e precisa do Claude da sua assinatura funcionando.");
+}
+// últimas buscas e erros, direto do registro de atividade
+try {
+  const log = fs.readFileSync(E.caminho("data", "atividade.log"), "utf8").split("\n");
+  const buscas = log.filter((l) => /Busca: \d+ lead|Erro na busca|busca de leads (falhou|devolveu)|Busca automática de leads desligada/.test(l)).slice(-6);
+  if (buscas.length) {
+    console.log("\nÚltimas buscas:");
+    for (const l of buscas) console.log("  " + l.replace(/^\[(\d{4}-\d\d-\d\d)T(\d\d:\d\d)[^\]]*\]/, "$1 $2"));
+  }
 } catch {}
 
 const demos = Object.values(est.demos || {});
