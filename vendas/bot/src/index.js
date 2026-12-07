@@ -71,6 +71,28 @@ let agendadorRodando = false;
 let vigiaIniciada = false;
 const enviadasPeloBot = new Set(); // ids de mensagens que o próprio bot mandou
 const esperas = new Map(); // telefone -> timer (agrupa mensagens seguidas do cliente)
+const prazos = new Map(); // telefone -> horário sorteado para responder (entre 1 e 5 minutos depois da 1ª mensagem)
+
+// Demora humana para responder: sorteia um horário entre resposta_min_seg e resposta_max_seg depois da
+// primeira mensagem do cliente. Mensagens que chegam antes disso não reiniciam a conta; só garantem
+// alguns segundos depois da última (para o cliente terminar de escrever). O tempo que o Claude leva
+// para escrever é descontado do sorteio, para o total ficar entre 1 e 5 minutos.
+function agendarResposta(tel, minimoMs = 0, acao = () => responder(tel)) {
+  const L = config.limites || {};
+  const min = (L.resposta_min_seg ?? 60) * 1000;
+  const max = Math.max(min, (L.resposta_max_seg ?? 300) * 1000);
+  const ia = (L.tempo_medio_ia_seg ?? 30) * 1000;
+  const agora = Date.now();
+  let prazo = prazos.get(tel);
+  if (!prazo || prazo < agora) {
+    prazo = agora + Math.max(5000, aleatorio(min, max) - ia);
+    prazos.set(tel, prazo);
+  }
+  const ms = Math.max(prazo - agora, (L.espera_antes_de_responder_seg ?? 25) * 1000, minimoMs);
+  clearTimeout(esperas.get(tel));
+  esperas.set(tel, setTimeout(() => { prazos.delete(tel); acao(); }, ms));
+  return ms;
+}
 const ocupados = new Set(); // telefones com resposta sendo gerada
 
 const dormir = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -204,6 +226,10 @@ async function avisarDono(texto) {
 }
 
 // Envia a decisão do agente e aplica a ação (opt-out, passar para humano...).
+// Chegou mensagem do cliente depois de eu começar a preparar um envio automático (ou há resposta agendada)?
+const respondeuNoMeioTempo = (c, n0) =>
+  c.historico.slice(n0).some((m) => m.de === "cliente") || prazos.has(E.soDigitos(c.telefone || c.jid)) || prazos.has(E.soDigitos(c.jid));
+
 async function executar(c, d) {
   if (d.mensagens.length) {
     await enviar(c.jid, d.mensagens);
@@ -303,7 +329,10 @@ async function passoDoAgendador() {
   if (rt && naJanela(fusoDo(rt.lead))) {
     rt.retomado_em = new Date().toISOString();
     E.salvar();
+    const n0 = rt.historico.length;
     const d = await decidir({ config: cfgDe(rt), estrategia: roteiroDe(rt), contato: rt, tarefa: "retomada", aprendizado: textoAprendizado(rt.lead.nicho), portfolio: portfolioPara(rt) });
+    // o cliente escreveu enquanto eu preparava a retomada: a resposta normal cuida disso
+    if (respondeuNoMeioTempo(rt, n0)) return 5000;
     if (rt.etapa === "aguardando_pagamento" && d.etapa === "fechamento") d.etapa = "aguardando_pagamento";
     await executar(rt, d);
     registrarEnvio();
@@ -313,7 +342,9 @@ async function passoDoAgendador() {
 
   const fu = followupPendente();
   if (fu && naJanela(fusoDo(fu.lead))) {
+    const n0 = fu.historico.length;
     const d = await decidir({ config: cfgDe(fu), estrategia: roteiroDe(fu), contato: fu, tarefa: "followup", aprendizado: textoAprendizado(fu.lead.nicho) });
+    if (respondeuNoMeioTempo(fu, n0)) return 5000;
     fu.followups += 1;
     await executar(fu, d);
     registrarEnvio();
@@ -617,9 +648,7 @@ async function aoReceber({ messages, type }) {
       E.salvar();
       // "pronto" que chega enquanto monto (ou logo depois): não precisa de outra resposta
       if (!midia && PRONTO.test(texto) && texto.length < 30 && !c.material?.length && (ocupados.has(tel) || Date.now() - new Date(c.cliente.publicado_em || 0).getTime() < 15 * 60_000)) continue;
-      clearTimeout(esperas.get(tel));
-      const ms = PRONTO.test(texto) ? 3000 : midia ? 90_000 : L.espera_antes_de_responder_seg * 1000;
-      esperas.set(tel, setTimeout(() => responder(tel), ms));
+      agendarResposta(tel, midia ? 90_000 : 0); // fotos: espera também o resto chegar
       continue;
     }
 
@@ -675,9 +704,9 @@ async function aoReceber({ messages, type }) {
       continue;
     }
 
-    // Espera o cliente terminar de digitar (várias mensagens seguidas viram uma resposta só).
-    clearTimeout(esperas.get(tel));
-    esperas.set(tel, setTimeout(() => responder(tel), L.espera_antes_de_responder_seg * 1000));
+    // Demora de 1 a 5 minutos, como uma pessoa; várias mensagens seguidas viram uma resposta só.
+    const ms = agendarResposta(tel);
+    E.log(`[${c.lead.nome}] respondo em ~${Math.round(ms / 60_000 * 10) / 10} min`);
   }
 }
 
