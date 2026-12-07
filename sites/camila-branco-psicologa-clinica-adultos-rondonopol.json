@@ -1,0 +1,105 @@
+{
+  "slug": "camila-branco-psicologa-clinica-adultos-rondonopol",
+  "demo": true,
+  "nome": "Camila Branco (Psicóloga clínica, adultos)",
+  "nicho": "Psicólogo",
+  "cidade": "Rondonópolis/MT",
+  "cor": "#6d28d9",
+  "titulo": "Um espaço seguro para você",
+  "subtitulo": "Atendimento psicológico acolhedor, presencial ou online.",
+  "sobre_titulo": "Conheça a gente",
+  "sobre": "Atendemos em Rondonópolis com dedicação e cuidado em cada atendimento.\nAqui você encontra terapia individual, atendimento online, ansiedade e estresse e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Terapia individual",
+      "descricao": "Para adultos, em um espaço de escuta e acolhimento."
+    },
+    {
+      "nome": "Atendimento online",
+      "descricao": "Sessões por vídeo, de onde você estiver."
+    },
+    {
+      "nome": "Ansiedade e estresse",
+      "descricao": "Ferramentas para lidar com o dia a dia."
+    },
+    {
+      "nome": "Autoconhecimento",
+      "descricao": "Para entender e cuidar de você."
+    },
+    {
+      "nome": "Orientação",
+      "descricao": "Apoio em momentos de mudança."
+    },
+    {
+      "nome": "Primeira conversa",
+      "descricao": "Para entender sua necessidade e tirar dúvidas."
+    }
+  ],
+  "estilo": "classico",
+  "passos": [
+    {
+      "titulo": "Chame no WhatsApp",
+      "texto": "Clique no botão e fale direto com a gente."
+    },
+    {
+      "titulo": "Escolha o melhor horário",
+      "texto": "Combinamos juntos o dia e o horário que ficam bons para você."
+    },
+    {
+      "titulo": "É só vir",
+      "texto": "Atendimento com hora marcada e toda a atenção para você."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Orçamento sem compromisso",
+      "texto": "Chame no WhatsApp e tire suas dúvidas."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para agendar?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Rondonópolis?",
+      "resposta": "Sim. Estamos em Rondonópolis. Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: terapia individual, atendimento online, ansiedade e estresse, autoconhecimento. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Agendar uma conversa",
+  "whatsapp": "5566996373449",
+  "instagram": "@camilabranco.psi",
+  "endereco": "",
+  "nota_google": "",
+  "avaliacoes": "",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
