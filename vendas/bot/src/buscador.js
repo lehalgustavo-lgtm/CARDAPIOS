@@ -121,6 +121,8 @@ function enderecoLimpo(e, cidade = "") {
   return t.replace(/\s*\([^)]*\)\s*/g, " ").replace(/,?\s*-?\s*\d{5}-?\d{3}\s*$/, "").replace(/\s*[-,/]\s*[A-Z]{2}\s*$/, "").replace(new RegExp(`\\s*[-,]\\s*${cidade.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, "i"), "").replace(/\s+/g, " ").trim().slice(0, 120);
 }
 
+const ok0 = (j) => (Array.isArray(j?.structured_output?.leads) ? j.structured_output.leads.length : 0);
+
 const aspas = (v) => {
   const s = String(v ?? "").replace(/[\r\n]+/g, " ").trim();
   return /[",]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
@@ -220,14 +222,23 @@ ${jaTenho.join("; ")}` : ""}`;
     "--strict-mcp-config",
   ];
   E.log(`Busca: procurando ${alvo.nicho} em ${cidade}/${uf}...`);
-  const { saida } = await rodarClaude(args, pedido, 15 * 60_000);
+  const { saida, erros } = await rodarClaude(args, pedido, 15 * 60_000);
   let j;
   try {
     j = JSON.parse(saida);
   } catch {
-    throw new Error("a busca de leads não devolveu uma resposta válida");
+    const msg = String(erros || saida || "").trim();
+    if (/unknown option|unrecognized|invalid option/i.test(msg)) throw new Error("o Claude Code está desatualizado: no Terminal, rode  claude update");
+    if (/log ?in|not logged|authenticat/i.test(msg)) throw new Error("o Claude Code não está logado: no Terminal, digite  claude  e entre com a sua conta do claude.ai");
+    throw new Error(`a busca de leads não devolveu uma resposta válida (${msg.slice(0, 200) || "resposta vazia"})`);
   }
-  if (j.is_error) throw new Error(`a busca de leads falhou: ${String(j.result || j.subtype).slice(0, 200)}`);
+  if (process.env.DEPURAR) console.log(`  (busca: ${j.num_turns} passos${j.is_error ? "" : `, ${ok0(j)} empresas na resposta`})`);
+  if (j.is_error) {
+    const msg = String(j.result || j.subtype);
+    if (/limit|quota|usage/i.test(msg)) throw new Error(`o limite do seu plano Claude acabou por agora (${msg.slice(0, 150)})`);
+    if (/log ?in|not logged|authenticat|invalid api key/i.test(msg)) throw new Error("o Claude Code não está logado: no Terminal, digite  claude  e entre com a sua conta do claude.ai");
+    throw new Error(`a busca de leads falhou: ${msg.slice(0, 200)}`);
+  }
   const ok = Achados.safeParse(j.structured_output);
   if (!ok.success) throw new Error("a busca de leads devolveu dados fora do formato");
 

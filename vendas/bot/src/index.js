@@ -487,6 +487,7 @@ async function vigiarEstudo() {
 }
 
 // ---------- busca automática de leads ----------
+let errosBusca = 0, avisoBusca = 0;
 async function vigiarBusca() {
   if ((config.ia?.provedor || "assinatura") !== "assinatura" || config.busca?.ativa === false) {
     E.log("Busca automática de leads desligada (precisa do Claude da assinatura).");
@@ -499,14 +500,24 @@ async function vigiarBusca() {
     let espera = 20 * 60 * 1000;
     try {
       const hoje = achadosHoje(FUSO);
-      if (hoje.leads < meta && hoje.buscas < maxBuscas && E.proximosLeads().filter(leadDeSite).length < 400) {
+      const naFila = E.proximosLeads().filter(leadDeSite).length;
+      if (hoje.leads >= meta) E.log(`Busca: meta de hoje atingida (${hoje.leads} leads). Volta amanhã.`);
+      else if (hoje.buscas >= maxBuscas) E.log(`Busca: limite de ${maxBuscas} buscas por dia atingido. Volta amanhã.`);
+      else if (naFila >= 400) E.log(`Busca: pausada, já há ${naFila} empresas na fila esperando mensagem.`);
+      if (hoje.leads < meta && hoje.buscas < maxBuscas && naFila < 400) {
         const novos = await buscarLote(config, 10);
         if (novos > 0) acordarAgendador();
         espera = aleatorio(2, 5) * 60 * 1000;
       }
+      errosBusca = 0;
     } catch (e) {
       E.log("Erro na busca de leads:", e.message);
       espera = 30 * 60 * 1000;
+      // avisa você no WhatsApp (no máximo a cada 6 horas), em vez de falhar em silêncio
+      if (++errosBusca >= 2 && Date.now() - avisoBusca > 6 * 3600_000) {
+        avisoBusca = Date.now();
+        await avisarDono(`⚠️ A busca de leads não está funcionando: ${e.message}\nDepois de resolver, rode o Diagnostico.command para conferir.`).catch(() => {});
+      }
     }
     await dormir(espera);
   }
