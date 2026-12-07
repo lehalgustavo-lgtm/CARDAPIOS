@@ -1,0 +1,105 @@
+{
+  "slug": "zatti-cross-training-feira-de-santana",
+  "demo": true,
+  "nome": "Zatti Cross Training",
+  "nicho": "Academia",
+  "cidade": "Feira de Santana/BA",
+  "cor": "#b91c1c",
+  "titulo": "Treine com estrutura e motivação",
+  "subtitulo": "Musculação, aeróbico e acompanhamento para você chegar no seu objetivo.",
+  "sobre_titulo": "Conheça Zatti Cross Training",
+  "sobre": "Atendemos em Feira de Santana (Sim) com dedicação e cuidado em cada atendimento.\nAqui você encontra musculação, aeróbico, aulas e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Musculação",
+      "descricao": "Equipamentos e orientação para o seu treino."
+    },
+    {
+      "nome": "Aeróbico",
+      "descricao": "Esteiras, bikes e mais."
+    },
+    {
+      "nome": "Aulas",
+      "descricao": "Treinos em grupo para manter o ritmo."
+    },
+    {
+      "nome": "Avaliação física",
+      "descricao": "Para acompanhar sua evolução."
+    },
+    {
+      "nome": "Planos flexíveis",
+      "descricao": "Escolha o que combina com você."
+    },
+    {
+      "nome": "Aula experimental",
+      "descricao": "Venha conhecer a estrutura."
+    }
+  ],
+  "estilo": "forte",
+  "passos": [
+    {
+      "titulo": "Chame no WhatsApp",
+      "texto": "Clique no botão e fale direto com a gente."
+    },
+    {
+      "titulo": "Escolha o melhor horário",
+      "texto": "Combinamos juntos o dia e o horário que ficam bons para você."
+    },
+    {
+      "titulo": "É só vir",
+      "texto": "Atendimento com hora marcada e toda a atenção para você."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Fácil de encontrar",
+      "texto": "Veja o endereço e o caminho no mapa."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para pedir um orçamento?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Feira de Santana?",
+      "resposta": "Sim. Estamos em Feira de Santana (Sim). Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: musculação, aeróbico, aulas, avaliação física. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Quero conhecer",
+  "whatsapp": "5575983332727",
+  "instagram": "@zatticross",
+  "endereco": "R. José Domingos Servo, 70",
+  "nota_google": "",
+  "avaliacoes": "263",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
