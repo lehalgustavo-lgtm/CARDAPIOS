@@ -46,7 +46,14 @@ async function githubOk(token) {
     const r = await fetch(`https://api.github.com/repos/${base.github.repo}`, {
       headers: { authorization: `Bearer ${token}`, "user-agent": "mesa-digital-bot", accept: "application/vnd.github+json" },
     });
-    return r.ok && (await r.json()).permissions?.push === true;
+    if (!r.ok) return false;
+    // "permissions.push" mostra o acesso da CONTA, não da chave: testa gravando de verdade (um blob solto, não muda nada)
+    const w = await fetch(`https://api.github.com/repos/${base.github.repo}/git/blobs`, {
+      method: "POST",
+      headers: { authorization: `Bearer ${token}`, "user-agent": "mesa-digital-bot", accept: "application/vnd.github+json", "content-type": "application/json" },
+      body: JSON.stringify({ content: "teste de permissao do bot", encoding: "utf-8" }),
+    });
+    return w.status === 201;
   } catch {
     return false;
   }

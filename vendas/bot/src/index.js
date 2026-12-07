@@ -498,12 +498,21 @@ async function montarPrevias(leads) {
   E.salvar();
 }
 
-let errosPrevias = 0, ultimoErroPrevias = "";
+let errosPrevias = 0, ultimoErroPrevias = "", demosRodando = false, avisoToken = 0;
+let acordarDemos = () => {};
+const PASSOS_TOKEN = `Como criar a chave do GitHub (2 minutos, dá para fazer no celular):
+1. Abra: https://github.com/settings/personal-access-tokens/new
+2. Token name: mesa-digital-bot | Expiration: 1 ano (ou "No expiration")
+3. Repository access: Only select repositories > CARDAPIOS
+4. Permissions > Repository permissions > Contents: Read and write (e Actions: Read-only)
+5. Generate token e copie a chave (começa com github_pat_)`;
 async function vigiarDemos() {
+  if (demosRodando) return;
   if (!demosLigadas()) {
     E.log("Prévia do site desligada (falta conectar o GitHub): as mensagens saem sem link.");
     return;
   }
+  demosRodando = true;
   E.log("Prévia do site: o bot monta o site de cada empresa antes de abordar (sem gastar tokens).");
   while (true) {
     let espera = 45_000;
@@ -524,6 +533,11 @@ async function vigiarDemos() {
       espera = 10 * 60_000;
       ultimoErroPrevias = e.message.slice(0, 160);
       // falhou de novo (qualquer motivo): as empresas saem sem o link da prévia, em vez de ficarem presas
+      // chave sem permissão: te avisa no WhatsApp (no máximo a cada 12 h), com o passo a passo
+      if (/token|permiss/i.test(e.message) && Date.now() - avisoToken > 12 * 3600_000) {
+        avisoToken = Date.now();
+        avisarDono(`⚠️ As prévias de site não estão saindo: ${e.message}. As mensagens continuam saindo, só que sem o link da prévia.\n\n${PASSOS_TOKEN}\n\nDepois mande aqui:  github SUA-CHAVE\n(eu confiro, salvo e já volto a montar as prévias; depois apague a mensagem com a chave)`).catch(() => {});
+      }
       if (/token|permiss/i.test(e.message) || ++errosPrevias >= 2) {
         // sem acesso ao GitHub: marca a fila para sair sem link, em vez de travar
         const est = E.estadoAtual();
@@ -531,8 +545,38 @@ async function vigiarDemos() {
         E.salvar();
       }
     }
-    await new Promise((r) => setTimeout(r, espera));
+    await new Promise((r) => { const t = setTimeout(r, espera); acordarDemos = () => { clearTimeout(t); r(); }; });
+    acordarDemos = () => {};
   }
+}
+
+// Comando "github CHAVE": confere se a chave grava no repositório, salva no config.json e volta a montar as prévias.
+async function trocarTokenGithub(token) {
+  token = String(token || "").trim();
+  if (!token) return `Mande assim:  github SUA-CHAVE\n\n${PASSOS_TOKEN}`;
+  if (!/^(github_pat_|ghp_)[A-Za-z0-9_]{20,}$/.test(token)) return "Isso não parece uma chave do GitHub (ela começa com github_pat_). Copie a chave inteira e mande de novo:  github SUA-CHAVE";
+  const repo = config.github?.repo || "lehalgustavo-lgtm/CARDAPIOS";
+  const t = await GH.testarToken(repo, token);
+  if (!t.ok) return `❌ Essa chave não serve: ${t.motivo}.\n\n${PASSOS_TOKEN}`;
+  const arq = E.caminho("config.json");
+  const cfg = JSON.parse(fs.readFileSync(arq, "utf8"));
+  cfg.github = { ...(cfg.github || {}), repo, token };
+  fs.copyFileSync(arq, arq + ".antes-token");
+  fs.writeFileSync(arq + ".tmp", JSON.stringify(cfg, null, 2));
+  fs.renameSync(arq + ".tmp", arq);
+  config.github = { ...(config.github || {}), repo, token };
+  // as empresas que ficaram marcadas "sem prévia" por causa da chave (e ainda não receberam mensagem) ganham prévia
+  const est = E.estadoAtual();
+  let liberadas = 0;
+  for (const l of E.proximosLeads().filter(leadDeSite)) {
+    const d = est.demos?.[E.soDigitos(l.telefone)];
+    if (d && d.achou === false && /token|permiss/i.test(d.erro || "")) { delete est.demos[E.soDigitos(l.telefone)]; liberadas++; }
+  }
+  E.salvar();
+  errosPrevias = 0; ultimoErroPrevias = ""; avisoToken = 0;
+  E.log("GitHub: chave nova conferida e salva (pelo WhatsApp).");
+  if (demosRodando) acordarDemos(); else vigiarDemos();
+  return `✅ Chave do GitHub conferida (consegue gravar no ${repo.split("/")[1]}) e salva. Já voltei a montar as prévias de site${liberadas ? ` (${liberadas} empresa(s) da fila vão ganhar a prévia)` : ""}.\nPor segurança, apague a mensagem em que você mandou a chave.`;
 }
 
 // ---------- aprendizado: lições de cada conversa e estudo diário ----------
@@ -1120,9 +1164,10 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
+• github SUA-CHAVE → troca a chave do GitHub (eu confiro se ela grava antes de salvar). Só "github" mostra como criar a chave
 • resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
 • mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe)
 • atualizar → o bot baixa a versão mais nova e reinicia sozinho (não precisa do Mac na mão)
@@ -1167,6 +1212,8 @@ async function comandoDoDono(texto) {
   const responderDono = (t) => avisarDono(t);
 
   // "resetar": zera as buscas e os envios de hoje (os limites diários voltam do zero)
+  if (cmd === "github" || cmd === "token") return responderDono(await trocarTokenGithub(resto));
+
   if (cmd === "resetar" || cmd === "reset" || cmd === "zerar") return responderDono(resetarHoje(partes.some((p) => /pausa|liberar/i.test(p))));
 
   // "mais 50 20": busca mais 50 empresas e aborda mais 20 hoje, além do normal

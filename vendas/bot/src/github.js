@@ -22,7 +22,11 @@ async function chamar(config, metodo, caminho, corpo) {
     body: corpo ? JSON.stringify(corpo) : undefined,
   });
   if (r.status === 401) throw new Error("o GitHub recusou o token (vencido ou errado). Crie outro e rode o instalador de novo");
-  if (r.status === 403) throw new Error("o token do GitHub não tem permissão de escrita no repositório (Contents: Read and write)");
+  if (r.status === 403) {
+    const msg = (await r.text().catch(() => "")).slice(0, 300);
+    if (/rate limit/i.test(msg)) throw new Error("o GitHub pediu para esperar um pouco (limite de uso); tento de novo daqui a pouco");
+    throw new Error("o token do GitHub não tem permissão de escrita no repositório (Contents: Read and write)");
+  }
   if (r.status === 404) throw new Error(`não achei ${caminho.split("/contents/")[1] || caminho} no GitHub`);
   if (r.status === 409) throw new Error("o arquivo mudou no GitHub enquanto eu editava; tente de novo");
   if (!r.ok) throw new Error(`GitHub respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
@@ -129,4 +133,21 @@ export async function slugLivreSite(config, nome, cidade, reservados = new Set()
     if (!reservados.has(slug) && !(await lerSiteSeExistir(config, slug))) return slug;
   }
   return `${base}-${Date.now().toString(36)}`;
+}
+
+// Confere se uma chave do GitHub consegue GRAVAR no repositório (cria um blob solto, que não muda nada no site).
+export async function testarToken(repo, token) {
+  const h = { authorization: `Bearer ${token}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28", "user-agent": "mesa-digital-bot" };
+  try {
+    const r = await fetch(`${API}/repos/${repo}`, { headers: h });
+    if (r.status === 401) return { ok: false, motivo: "o GitHub não reconheceu essa chave (copiada pela metade, apagada ou vencida)" };
+    if (r.status === 404 || r.status === 403) return { ok: false, motivo: `essa chave não tem acesso ao repositório ${repo.split("/")[1]} (no passo "Repository access", escolha Only select repositories > ${repo.split("/")[1]})` };
+    if (!r.ok) return { ok: false, motivo: `o GitHub respondeu ${r.status}` };
+    const w = await fetch(`${API}/repos/${repo}/git/blobs`, { method: "POST", headers: { ...h, "content-type": "application/json" }, body: JSON.stringify({ content: "teste de permissao do bot", encoding: "utf-8" }) });
+    if (w.status === 201) return { ok: true };
+    if (w.status === 403 || w.status === 404) return { ok: false, motivo: 'a chave só consegue LER. Em "Permissions", coloque Contents: Read and write' };
+    return { ok: false, motivo: `o GitHub respondeu ${w.status} ao testar a gravação` };
+  } catch (e) {
+    return { ok: false, motivo: `não consegui falar com o GitHub (${e.message})` };
+  }
 }
