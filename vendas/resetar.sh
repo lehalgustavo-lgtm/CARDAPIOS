@@ -92,7 +92,6 @@ if (est) {
   est.envios_por_dia = est.envios_por_dia || {};
   for (const d of hoje) { antes += est.envios_por_dia[d] || 0; delete est.envios_por_dia[d]; }
   est.envios_recentes = [];
-  if (est.extra_por_dia) for (const d of hoje) delete est.extra_por_dia[d];
   const s = est.saude || {};
   const agora = Date.now();
   const pausa = s.pausado_ate && agora < new Date(s.pausado_ate).getTime();

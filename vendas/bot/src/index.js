@@ -142,6 +142,51 @@ function naJanela(fuso) {
   return R.dias.includes(dia) && R.janelas.some(([a, b]) => hora >= a && hora < b);
 }
 
+// Comando "resetar": zera os contadores de hoje (envios, limite por hora e buscas) sem desligar o bot.
+function resetarHoje(liberarPausa = false) {
+  const fusos = new Set([FUSO, "America/Sao_Paulo", "America/Manaus", "America/Rio_Branco", "America/Noronha", "America/Cuiaba", "America/Belem", "America/Fortaleza"]);
+  const dias = new Set([...fusos].map((f) => { try { return E.hojeChave(f); } catch { return null; } }).filter(Boolean));
+  const est = E.estadoAtual();
+  let envios = 0;
+  est.envios_por_dia ??= {};
+  for (const d of dias) { envios += est.envios_por_dia[d] ?? 0; delete est.envios_por_dia[d]; }
+  est.envios_recentes = [];
+  const s = est.saude ?? {};
+  const pausado = s.pausado_ate && Date.now() < new Date(s.pausado_ate).getTime();
+  const reduzido = s.reduzido_ate && Date.now() < new Date(s.reduzido_ate).getTime();
+  if (liberarPausa) { delete s.pausado_ate; delete s.reduzido_ate; }
+  E.salvar();
+  let buscas = 0, achadas = 0, liberadas = 0;
+  const arqBusca = E.caminho("data", "busca.json");
+  try {
+    if (fs.existsSync(arqBusca)) {
+      const b = JSON.parse(fs.readFileSync(arqBusca, "utf8"));
+      b.por_dia ??= {};
+      for (const d of dias) { buscas += b.por_dia[d]?.buscas ?? 0; achadas += b.por_dia[d]?.leads ?? 0; delete b.por_dia[d]; }
+      if ((config.busca?.cidades || []).length && b.feitos) { liberadas = Object.keys(b.feitos).length; b.feitos = {}; }
+      fs.copyFileSync(arqBusca, arqBusca + ".antes-reset");
+      fs.writeFileSync(arqBusca + ".tmp", JSON.stringify(b, null, 2));
+      fs.renameSync(arqBusca + ".tmp", arqBusca);
+    }
+  } catch (e) {
+    E.log("Resetar: não consegui zerar as buscas:", e.message);
+  }
+  E.log(`Comando "resetar": envios de hoje (${envios}) e buscas de hoje (${buscas}) zerados.`);
+  acordarBusca();
+  acordarAgendador();
+  const linhas = [
+    "🔄 Limites de hoje zerados:",
+    `• envios: estavam em ${envios}, agora 0/${limiteDeHoje()}`,
+    `• buscas: estavam em ${buscas} (${achadas} empresas), agora 0${liberadas ? ` (e ${liberadas} pesquisa(s) das suas cidades liberadas de novo)` : ""}`,
+    "A busca já começou de novo e as mensagens voltam a sair (no máximo " + R.porHora + " por hora, das " + R.janelas[0][0] + "h às " + R.janelas[0][1] + "h).",
+  ];
+  if (liberarPausa && (pausado || reduzido)) linhas.push("✅ Pausa de proteção retirada.");
+  else if (pausado) linhas.push(`⚠️ Mas os contatos novos estão PAUSADOS até ${new Date(s.pausado_ate).toLocaleString("pt-BR", { timeZone: FUSO })} porque alguém reclamou. Para tirar mesmo assim, mande: resetar pausa`);
+  else if (reduzido) linhas.push(`⚠️ O ritmo está pela metade até ${new Date(s.reduzido_ate).toLocaleString("pt-BR", { timeZone: FUSO })} porque pouca gente respondeu. Para tirar mesmo assim, mande: resetar pausa`);
+  linhas.push('Mande "status" para acompanhar.');
+  return linhas.join("\n");
+}
+
 // Extras de hoje pedidos pelo comando "mais" (empresas a buscar e contatos novos além do normal).
 function extraDeHoje() {
   const e = E.estadoAtual().extra_por_dia?.[E.hojeChave(FUSO)];
@@ -1011,7 +1056,7 @@ function motivoParado() {
     const b = ultimaBusca ? ` Última busca (há ${haQuanto(ultimaBusca.em)}): ${ultimaBusca.texto}.` : " A busca ainda não terminou nenhuma pesquisa desde que o bot ligou.";
     return `não há empresas na fila: a busca ainda não achou nenhuma.${b}`;
   }
-  if (E.enviosHoje(FUSO) >= limiteDeHoje()) return `limite de hoje atingido (${E.enviosHoje(FUSO)}/${limiteDeHoje()}, aquecimento do número). Amanhã sobe.`;
+  if (E.enviosHoje(FUSO) >= limiteDeHoje()) return `limite de hoje atingido (${E.enviosHoje(FUSO)}/${limiteDeHoje()}, aquecimento do número). Amanhã sobe, ou mande "resetar" para zerar hoje.`;
   const naHora = fila.filter((l) => naJanela(fusoDo(l)));
   if (!naHora.length) return "fora do horário de envio (8h às 21h no horário de cada cidade)";
   if (!naHora.some(previaPronta)) return `esperando as prévias dos sites ficarem prontas (${naHora.length} empresa(s))${ultimoErroPrevias ? `. Último erro ao montar: ${ultimoErroPrevias}` : ""}`;
@@ -1075,10 +1120,11 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
-• mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe; "resetar" faz o mesmo com 50 e 20)
+• resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
+• mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe)
 • atualizar → o bot baixa a versão mais nova e reinicia sozinho (não precisa do Mac na mão)
 • pago 19999999999 → a empresa pagou o site: o bot pede o material e monta o site (escreva "pago 19999999999 entrada" se foi só a metade). Se ela já é cliente, registra a segunda metade
 • (cardápio) pago 19999999999 → o restaurante pagou: o bot confirma WhatsApp e mesas, ativa o cardápio e passa a atender as mudanças. Se o lead não tinha link de demonstração: pago 19999999999 nome-do-cardapio
@@ -1120,8 +1166,11 @@ async function comandoDoDono(texto) {
   const numero = E.soDigitos(partes.filter((p) => p !== slugDado).join(""));
   const responderDono = (t) => avisarDono(t);
 
-  // "mais 50 20" (ou "resetar"): busca mais 50 empresas e aborda mais 20 hoje, além do normal
-  if (cmd === "mais" || cmd === "resetar" || cmd === "reset") {
+  // "resetar": zera as buscas e os envios de hoje (os limites diários voltam do zero)
+  if (cmd === "resetar" || cmd === "reset" || cmd === "zerar") return responderDono(resetarHoje(partes.some((p) => /pausa|liberar/i.test(p))));
+
+  // "mais 50 20": busca mais 50 empresas e aborda mais 20 hoje, além do normal
+  if (cmd === "mais") {
     const [nl, ne] = partes.map((p) => parseInt(p, 10)).filter((n) => Number.isFinite(n) && n >= 0);
     const leads = Math.min(200, nl ?? 50);
     const envios = Math.min(50, ne ?? 20);
