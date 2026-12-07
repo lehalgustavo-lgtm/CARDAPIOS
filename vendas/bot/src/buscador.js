@@ -42,10 +42,41 @@ export const CIDADES = [
 ];
 
 // tipos de negócio pesquisados (cada um tem textos-modelo próprios no site, em sites.js)
-export const NICHOS = Object.fromEntries(Object.keys(NICHOS_SITE).map((n) => [n, n]));
+// (sem restaurantes, padarias e confeitarias: o foco agora são empresas variadas)
+const FORA_DA_BUSCA = new Set(["restaurante", "padaria", "confeitaria"]);
+export const NICHOS = Object.fromEntries(Object.keys(NICHOS_SITE).filter((n) => !FORA_DA_BUSCA.has(n)).map((n) => [n, n]));
 
 const ARQ_AUTO = E.caminho("data", "leads-auto.csv");
 const ARQ_BUSCA = E.caminho("data", "busca.json");
+const ARQ_ANTIGOS = E.caminho("data", "leads-restaurantes-antigos.csv");
+
+// Tira da fila os restaurantes da época do cardápio digital (e qualquer lead de comida que ainda não
+// recebeu mensagem). Eles vão para data/leads-restaurantes-antigos.csv e nunca mais são buscados.
+const COMIDA = /restaurante|pizz|hamb|burg|lanch|bar\b|boteco|pub|cervej|chop|caf[eé]|a[çc]a[ií]|sorvet|japon|sushi|temak|churras|cantina|padaria|confeit|doceria|marmit/i;
+export function tirarRestaurantesDaFila() {
+  let movidos = 0;
+  const antigos = [];
+  for (const arq of [E.caminho("data", "leads.csv"), ARQ_AUTO]) {
+    if (!fs.existsSync(arq)) continue;
+    let txt = fs.readFileSync(arq, "utf8");
+    const [cab] = txt.split("\n", 1);
+    // arquivo antigo (sem a coluna "produto"): completa o cabeçalho para não perder dados
+    if (arq === ARQ_AUTO && cab.trim() !== COLUNAS.join(",") && cab.trim() === COLUNAS.slice(0, -1).join(",")) txt = COLUNAS.join(",") + txt.slice(cab.length);
+    const linhas = parse(txt, { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true });
+    const ehComida = (l) => !E.contato(E.soDigitos(l.telefone)) && (Boolean(l.exemplo) || COMIDA.test(l.nicho || ""));
+    const sai = linhas.filter(ehComida);
+    if (!sai.length) continue;
+    antigos.push(...sai);
+    const cols = [...new Set([...COLUNAS, ...Object.keys(linhas[0] || {})])];
+    fs.writeFileSync(arq, [cols.join(","), ...linhas.filter((l) => !ehComida(l)).map((l) => cols.map((c) => aspas(l[c])).join(","))].join("\n") + "\n");
+    movidos += sai.length;
+  }
+  if (antigos.length) {
+    const novo = !fs.existsSync(ARQ_ANTIGOS);
+    fs.appendFileSync(ARQ_ANTIGOS, (novo ? COLUNAS.join(",") + "\n" : "") + antigos.map((l) => COLUNAS.map((c) => aspas(l[c])).join(",")).join("\n") + "\n");
+  }
+  return movidos;
+}
 export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto"];
 
 const Achados = z.object({
@@ -106,7 +137,7 @@ function conhecidos() {
     }
   };
   for (const c of Object.values(E.estadoAtual().contatos)) add({ ...c.lead, telefone: c.telefone || c.lead?.telefone });
-  for (const arq of [E.caminho("data", "leads.csv"), ARQ_AUTO]) {
+  for (const arq of [E.caminho("data", "leads.csv"), ARQ_AUTO, ARQ_ANTIGOS]) {
     if (!fs.existsSync(arq)) continue;
     for (const l of parse(fs.readFileSync(arq, "utf8"), { columns: true, skip_empty_lines: true, relax_column_count: true, bom: true })) add(l);
   }

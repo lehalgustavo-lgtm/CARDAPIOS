@@ -20,7 +20,7 @@ import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
 import * as CK from "./cakto.js";
-import { buscarLote, achadosHoje } from "./buscador.js";
+import { buscarLote, achadosHoje, tirarRestaurantesDaFila } from "./buscador.js";
 import * as Baileys from "@whiskeysockets/baileys";
 import { salvarMidia, legendaDa, temMidia, lerMaterial, cardapioNovo, juntar, pesquisarCardapio } from "./material.js";
 import { siteDemo, urlDoSite, editarSite, aplicarEdicao } from "./sites.js";
@@ -49,6 +49,13 @@ const cfgDe = (c) => (produtoDe(c) === "cardapio" && config.oferta_cardapio ? { 
 const roteiroDe = (c) => E.carregarEstrategia(produtoDe(c)); // relê a cada mensagem: edições valem na hora
 // leads de site: os da busca nova (produto=site) e os da sua lista sem cardápio de exemplo
 const leadDeSite = (l) => l.produto === "site" || (!l.produto && !l.exemplo);
+// fila só com empresas variadas: restaurantes que ainda não receberam mensagem saem da fila
+try {
+  const n = tirarRestaurantesDaFila();
+  if (n) E.log(`${n} restaurante(s) tirado(s) da fila (guardados em data/leads-restaurantes-antigos.csv).`);
+} catch (e) {
+  E.log("Não consegui limpar os restaurantes da fila:", e.message);
+}
 const DONO = E.soDigitos(config.vendedor.whatsapp_dono);
 
 let sock = null;
@@ -429,7 +436,7 @@ async function vigiarBusca() {
     let espera = 20 * 60 * 1000;
     try {
       const hoje = achadosHoje(FUSO);
-      if (hoje.leads < meta && hoje.buscas < maxBuscas && E.proximosLeads().length < 400) {
+      if (hoje.leads < meta && hoje.buscas < maxBuscas && E.proximosLeads().filter(leadDeSite).length < 400) {
         const novos = await buscarLote(config, 10);
         if (novos > 0) acordarAgendador();
         espera = aleatorio(2, 5) * 60 * 1000;
@@ -1273,7 +1280,7 @@ async function conectar() {
     if (connection === "open") {
       quedasSeguidas = 0;
       fs.writeFileSync(ARQ_IDENT, String(identAtual));
-      E.log(`Conectado como ${sock.user?.id}. Leads na fila: ${E.proximosLeads().length}`);
+      E.log(`Conectado como ${sock.user?.id}. Empresas na fila: ${E.proximosLeads().filter(leadDeSite).length}`);
       if (numeroParear) {
         // modo pareamento: só conecta, salva a sessão e sai (o serviço do servidor liga o bot de verdade)
         E.log("Pareamento concluído.");
