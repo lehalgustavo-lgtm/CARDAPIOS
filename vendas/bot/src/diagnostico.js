@@ -48,7 +48,7 @@ else ok("IA: Claude da sua assinatura");
 const b = config.busca || {};
 if (b.ativa === false) falhou('a busca está DESLIGADA no config.json ("busca": {"ativa": false}). Troque para true.');
 else ok("busca automática ligada");
-info(`modelo da busca: ${b.modelo || "haiku"} | meta: ${b.leads_por_dia ?? 50} leads/dia | até ${b.max_buscas_por_dia ?? 25} buscas/dia`);
+info(`modelo da busca: ${b.modelo || "haiku"} | meta: ${b.leads_por_dia ?? 50} leads/dia | até ${b.max_buscas_por_dia ?? 40} buscas/dia (o dobro com a fila vazia) | qualificação mínima: ${b.pontuacao_minima ?? 4} pontos`);
 info(`cidades: ${b.cidades?.length ? b.cidades.join(", ") : "Brasil todo"} | tipos: ${b.nichos?.length ? b.nichos.join(", ") : "todos"}`);
 
 // 2) Claude Code

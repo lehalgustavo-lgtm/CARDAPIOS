@@ -77,7 +77,7 @@ export function tirarRestaurantesDaFila() {
   }
   return movidos;
 }
-export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto", "nota_google", "avaliacoes", "endereco"];
+export const COLUNAS = ["nome", "telefone", "cidade", "nicho", "tem_site", "site", "instagram", "gancho", "fonte", "mensagem", "followup", "demo", "exemplo", "fuso", "produto", "nota_google", "avaliacoes", "endereco", "pontos"];
 
 const Achados = z.object({
   leads: z.array(
@@ -88,8 +88,13 @@ const Achados = z.object({
       instagram: z.string().optional(),
       site: z.string().optional().describe("Site próprio, se tiver (deixe vazio se só tem Instagram/Facebook/Google)."),
       gancho: z.string().describe("Detalhe real e curto do trabalho deles (até 15 palavras), escrito para completar a frase 'Vi que ...'. Ex.: 'vocês têm nota 4,9 no Google com mais de 300 avaliações', 'o atendimento de vocês é muito elogiado nas avaliações'."),
-      nota_google: z.string().optional().describe("Nota no Google, se viu (ex.: '4,8')."),
-      avaliacoes: z.string().optional().describe("Quantidade de avaliações no Google, se viu."),
+      nota_google: z.string().optional().describe("Nota (Google ou outra plataforma), se viu (ex.: '4,8')."),
+      avaliacoes: z.string().optional().describe("Quantidade de avaliações (Google ou outra plataforma), se viu (só o número)."),
+      instagram_seguidores: z.string().optional().describe("Seguidores no Instagram, se viu (ex.: '2.300')."),
+      posta_com_frequencia: z.boolean().optional().describe("true só se você viu postagens no Instagram ou no Google do último mês."),
+      anos_de_mercado: z.string().optional().describe("Há quantos anos existe, se ELA divulga (ex.: '12')."),
+      sem_site_conferido: z.boolean().describe("true só se você pesquisou o nome da empresa + cidade e NÃO achou site próprio."),
+      sinais: z.array(z.string()).optional().describe("Provas de que a empresa é ativa e tem clientes, do jeito que você viu (ex.: '187 avaliações no Google', 'postou ontem no Instagram')."),
       endereco: z.string().optional().describe("Endereço, se aparecer na fonte."),
       fonte: z.string().describe("Link onde o telefone aparece."),
     }),
@@ -112,6 +117,30 @@ export function celular(t) {
   if (d.length === 10 || d.length === 11) d = "55" + d;
   if (d.length === 12 && /^55\d\d[6-9]/.test(d)) d = d.slice(0, 4) + "9" + d.slice(4); // celular antigo sem o 9
   return /^55[1-9]\d9\d{8}$/.test(d) ? d : null;
+}
+
+// Quão qualificada é a empresa (já tem clientes e fatura, mas não tem site). Só entra na fila com a
+// pontuação mínima (config busca.pontuacao_minima, padrão 4).
+const numero = (t) => { const m = String(t ?? "").toLowerCase().replace(/\s/g, "").match(/(\d+(?:[.,]\d+)?)(mil|k)?/); if (!m) return 0; const n = m[2] ? parseFloat(m[1].replace(",", ".")) * 1000 : Number(m[1].replace(/[.,]/g, "")); return Number.isFinite(n) ? n : 0; };
+export function pontuar(l) {
+  if (l.sem_site_conferido === false) return 0;
+  let p = 0;
+  const nota = parseFloat(String(l.nota_google || "").replace(",", ".")) || 0;
+  const av = numero(l.avaliacoes);
+  const seg = numero(l.instagram_seguidores);
+  if (nota >= 4.5) p += 2; else if (nota >= 4.0) p += 1; else if (nota && nota < 3.8) p -= 2;
+  if (av >= 100) p += 3; else if (av >= 40) p += 2; else if (av >= 15) p += 1;
+  if (seg >= 2000) p += 2; else if (seg >= 500) p += 1;
+  if (l.posta_com_frequencia) p += 1;
+  if (l.endereco) p += 1;
+  if (numero(l.anos_de_mercado) >= 3) p += 1;
+  if (l.instagram) p += 1;
+  const sinais = (l.sinais || []).join(" | ");
+  if (/jornal|tribuna|g1\b|mat[ée]ria|reportagem|pr[êe]mi/i.test(sinais)) p += 1;
+  // a própria IA ficou em dúvida (número antigo, outro ramo, ficha automática): perde pontos
+  if (/aten[çc][ãa]o|confirmar|n[ãa]o [ée] (um|uma|pet|barb|sal|cl[íi]n)|pode ter mudado|gerad[ao] automaticamente|fechad/i.test(sinais)) p -= 2;
+  if ((l.sinais || []).length >= 2) p += 1;
+  return p;
 }
 
 // Endereço vai para a prévia do site: só fica se vier limpo (sem "a confirmar", notas ou CEP solto).
@@ -190,7 +219,12 @@ function proximaBusca(b, config) {
   opcoes.sort((x, y) => (usoCidade[x.cidade[0]] ?? 0) - (usoCidade[y.cidade[0]] ?? 0) || Math.random() - 0.5);
   const menorUso = usoCidade[opcoes[0].cidade[0]] ?? 0;
   const empatadas = opcoes.filter((o) => (usoCidade[o.cidade[0]] ?? 0) === menorUso);
-  return empatadas[Math.floor(Math.random() * empatadas.length)];
+  // aprende quais tipos de negócio rendem empresas qualificadas e pesquisa mais esses
+  // (sem abandonar os outros: quem ainda foi pouco pesquisado continua tendo chance)
+  const peso = (o) => { const r = b.rendimento?.[o.nicho] || { buscas: 0, leads: 0 }; return (r.leads + 1) / (r.buscas + 1); };
+  let sorteio = Math.random() * empatadas.reduce((t, o) => t + peso(o), 0);
+  for (const o of empatadas) if ((sorteio -= peso(o)) <= 0) return o;
+  return empatadas[empatadas.length - 1];
 }
 
 // Faz uma busca (uma cidade + um tipo de negócio) e grava os leads novos. Devolve quantos entraram.
@@ -203,19 +237,26 @@ export async function buscarLote(config, quantos = 10) {
   }
   const [cidade, uf, fuso] = alvo.cidade;
   const jaTenho = [...new Set(conhecidos().porCidade[cidadeChave(cidade)] || [])].slice(-120);
-  const pedido = `Ache ${quantos} empresas do tipo "${alvo.nicho}" em ${cidade} (${uf}) que NÃO TENHAM SITE PRÓPRIO (podem ter só Instagram, Facebook, perfil no Google ou página em plataforma de agendamento) e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
+  const pedido = `Ache ${quantos} empresas QUALIFICADAS do tipo "${alvo.nicho}" em ${cidade} (${uf}) que NÃO TENHAM SITE PRÓPRIO (podem ter só Instagram, Facebook, perfil no Google ou página em plataforma de agendamento) e que divulguem publicamente um número de CELULAR ou WhatsApp comercial (não telefone fixo).
+
+Empresa QUALIFICADA é a que já tem clientes e movimento, mas não tem site. Dê preferência às que mostram isso, e ANOTE as provas que você viu:
+- avaliações (Google, Solutudo, Fresha, Booksy, Trinks, Doctoralia, Facebook...): a nota e QUANTAS avaliações
+- seguidores no Instagram (aparecem no resultado da busca, ex.: "2.345 seguidores")
+- tempo de mercado que ela divulga, endereço físico, postagens recentes
+Não deixe de trazer uma empresa boa só porque faltou um desses dados: traga e anote o que viu. Evite as que parecem paradas ou abandonadas.
 
 Como pesquisar (faça VÁRIAS buscas; não pare na primeira):
-1. Busque variações como: "${alvo.nicho} ${cidade} whatsapp", "${alvo.nicho} ${cidade} instagram", "${alvo.nicho} em ${cidade} (99" e "${alvo.nicho}" + nomes de bairros de ${cidade}.
+1. Comece por: site:instagram.com ${alvo.nicho} ${cidade} (o resultado mostra seguidores e o celular da bio). Depois busque variações como: "${alvo.nicho} ${cidade} whatsapp", "${alvo.nicho} ${cidade} instagram", "${alvo.nicho} em ${cidade} (99" e "${alvo.nicho}" + nomes de bairros de ${cidade}.
 2. Olhe guias e plataformas que mostram celular: Instagram (bio), Facebook, Google Maps, GuiaMais, Solutudo, Apontador, Fresha, Booksy, Trinks, Doctoralia, Telelistas, páginas de "melhores de ${cidade}".
-3. Muitos resultados só têm telefone fixo: ignore esses e continue procurando até ter ${quantos} empresas com celular, ou até ter feito pelo menos 12 buscas.
+3. Muitos resultados só têm telefone fixo: ignore esses e continue procurando até ter ${quantos} empresas com celular, ou até ter feito pelo menos 15 buscas.
 
 Para cada empresa:
-- confira que não tem site próprio (o perfil do Google e o Instagram não mostram site, ou o "site" é só Instagram, Linktree, WhatsApp ou página de plataforma)
+- confira que não tem site próprio: pesquise o NOME da empresa + ${cidade} e veja o perfil do Google e a bio do Instagram. Se achar um site próprio (domínio da empresa), deixe de fora. Instagram, Linktree, WhatsApp ou página de plataforma não contam como site.
+- anote as provas de que ela é ativa e tem clientes (avaliações, seguidores, anos de mercado, postagens recentes)
 - telefone exatamente como aparece na fonte (só celular com DDD, que começa com 9 depois do DDD)
 - fonte: o link (URL) onde esse telefone aparece
 - gancho: um detalhe REAL e curto do trabalho deles que dê para elogiar, escrito para completar a frase "Vi que ..." Prefira, nesta ordem: nota e avaliações no Google; algo que os clientes elogiam; uma especialidade ou serviço que eles destacam; tempo de mercado que ELES divulgam. Ex.: "vocês têm nota 4,9 no Google com mais de 300 avaliações", "o trabalho de vocês com coloração é muito elogiado". Nada inventado.
-- nota_google, avaliacoes e endereco: só se você viu. Endereço é só a rua, número e bairro, sem comentários; se houver dúvida sobre o endereço, deixe vazio.
+- nota_google, avaliacoes, instagram_seguidores e endereco: só se você viu. Endereço é só a rua, número e bairro, sem comentários; se houver dúvida sobre o endereço, deixe vazio.
 
 Deixe de fora: redes e franquias grandes, quem já tem site próprio, empresas fechadas definitivamente, e qualquer uma em que você não tenha certeza do número.${jaTenho.length ? `
 
@@ -244,7 +285,7 @@ ${jaTenho.join("; ")}` : ""}`;
     if (/log ?in|not logged|authenticat/i.test(msg)) throw new Error("o Claude Code não está logado: no Terminal, digite  claude  e entre com a sua conta do claude.ai");
     throw new Error(`a busca de leads não devolveu uma resposta válida (${msg.slice(0, 200) || "resposta vazia"})`);
   }
-  if (process.env.DEPURAR) console.log(`  (busca: ${j.num_turns} passos${j.is_error ? "" : `, ${ok0(j)} empresas na resposta`})`);
+  if (process.env.DEPURAR) console.log(`  (busca: ${j.num_turns} passos${j.is_error ? "" : `, ${ok0(j)} empresas na resposta`})`, "");
   if (j.is_error) {
     const msg = String(j.result || j.subtype);
     if (/limit|quota|usage/i.test(msg)) throw new Error(`o limite do seu plano Claude acabou por agora (${msg.slice(0, 150)})`);
@@ -256,7 +297,12 @@ ${jaTenho.join("; ")}` : ""}`;
 
   const { tels: conhecidosTel, nomes: conhecidosNome } = conhecidos();
   const novas = [];
+  const minimo = config.busca?.pontuacao_minima ?? 4;
+  let fracos = 0;
   for (const l of ok.data.leads) {
+    const pontos = pontuar(l);
+    if (process.env.DEPURAR === "2") console.log(`   ${pontos >= minimo ? "✔" : "✘"} ${pontos} pts  ${l.nome} | nota ${l.nota_google || "-"} (${l.avaliacoes || "-"}) | seg ${l.instagram_seguidores || "-"} | ${(l.sinais || []).join("; ").slice(0, 160)}`);
+    if (pontos < minimo) { fracos++; continue; }
     const tel = celular(l.telefone);
     const chave = `${nomeChave(l.nome)}|${cidadeChave(cidade)}`;
     if (l.site && !/instagram|facebook|linktr|wa\.me|whatsapp|google|ifood/i.test(l.site)) continue; // já tem site
@@ -282,6 +328,7 @@ ${jaTenho.join("; ")}` : ""}`;
       nota_google: /^\d[.,]\d$/.test(String(l.nota_google || "").trim()) ? String(l.nota_google).trim().replace(".", ",") : "",
       avaliacoes: String(l.avaliacoes || "").replace(/\D/g, ""),
       endereco: enderecoLimpo(l.endereco, cidade),
+      pontos: String(pontos),
     };
     novas.push(COLUNAS.map((c) => aspas(linha[c])).join(","));
   }
@@ -295,9 +342,12 @@ ${jaTenho.join("; ")}` : ""}`;
   if (novas.length) fs.appendFileSync(ARQ_AUTO, novas.join("\n") + "\n");
 
   b.feitos[alvo.k] = new Date().toISOString();
+  b.rendimento ??= {};
+  const r = (b.rendimento[alvo.nicho] ??= { buscas: 0, leads: 0 });
+  r.buscas++; r.leads += novas.length;
   const dia = E.hojeChave(config.fuso_horario || SP);
   b.por_dia[dia] = { buscas: (b.por_dia[dia]?.buscas ?? 0) + 1, leads: (b.por_dia[dia]?.leads ?? 0) + novas.length };
   salvarBusca(b);
-  E.log(`Busca: ${novas.length} lead(s) novo(s) de ${alvo.nicho} em ${cidade}/${uf} (de ${ok.data.leads.length} achados).`);
+  E.log(`Busca: ${novas.length} lead(s) novo(s) de ${alvo.nicho} em ${cidade}/${uf} (de ${ok.data.leads.length} achados${fracos ? `; ${fracos} descartado(s) por serem pouco qualificados` : ""}).`);
   return novas.length;
 }

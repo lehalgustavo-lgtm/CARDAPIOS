@@ -206,13 +206,30 @@ function acharContato(digitos) {
   return cs[digitos] ?? Object.values(cs).find((c) => E.soDigitos(c.jid) === digitos);
 }
 
+// Espera o WhatsApp reconectar (as quedas rápidas do WhatsApp não perdem mensagem).
+let conectado = false;
+async function esperarConexao(maxMs = 5 * 60_000) {
+  const ate = Date.now() + maxMs;
+  while (!(conectado && sock?.user) && Date.now() < ate) await dormir(1000);
+  if (!conectado) throw new Error("WhatsApp desconectado");
+}
 async function enviar(jid, textos) {
   for (const texto of textos) {
+    await esperarConexao();
     await sock.presenceSubscribe(jid).catch(() => {});
     await sock.sendPresenceUpdate("composing", jid).catch(() => {});
     await dormir(Math.min(2000 + texto.length * 45, 9000));
     await sock.sendPresenceUpdate("paused", jid).catch(() => {});
-    const r = await sock.sendMessage(jid, { text: texto });
+    let r;
+    try {
+      r = await sock.sendMessage(jid, { text: texto });
+    } catch (e) {
+      // caiu bem na hora de enviar: espera voltar e tenta de novo uma vez
+      E.log(`Envio falhou (${e.message}); tento de novo quando o WhatsApp reconectar.`);
+      await dormir(3000);
+      await esperarConexao();
+      r = await sock.sendMessage(jid, { text: texto });
+    }
     if (r?.key?.id) enviadasPeloBot.add(r.key.id);
     await dormir(aleatorio(1200, 3000));
   }
@@ -509,9 +526,12 @@ async function vigiarBusca() {
       const hoje = achadosHoje(FUSO);
       const naFila = E.proximosLeads().filter(leadDeSite).length;
       if (hoje.leads >= meta) E.log(`Busca: meta de hoje atingida (${hoje.leads} leads). Volta amanhã.`);
-      else if (hoje.buscas >= maxBuscas) E.log(`Busca: limite de ${maxBuscas} buscas por dia atingido. Volta amanhã.`);
+      // fila quase vazia: o limite diário dobra, para o bot nunca ficar parado sem ninguém para abordar
+      const limite = naFila < 10 ? maxBuscas * 2 : maxBuscas;
+      if (hoje.leads >= meta) {}
+      else if (hoje.buscas >= limite) E.log(`Busca: limite de ${limite} buscas por dia atingido. Volta amanhã.`);
       else if (naFila >= 400) E.log(`Busca: pausada, já há ${naFila} empresas na fila esperando mensagem.`);
-      if (hoje.leads < meta && hoje.buscas < maxBuscas && naFila < 400) {
+      if (hoje.leads < meta && hoje.buscas < limite && naFila < 400) {
         const novos = await buscarLote(config, 10);
         ultimaBusca = { em: Date.now(), texto: novos < 0 ? `as cidades escolhidas (${(config.busca?.cidades || []).join(", ")}) já foram todas pesquisadas nesta semana; deixe a busca no Brasil todo para achar mais` : `${novos} empresa(s) nova(s)` };
         if (novos < 0) espera = 3 * 3600_000;
@@ -968,7 +988,7 @@ const haQuanto = (t) => { const m = Math.round((Date.now() - t) / 60_000); retur
 // Por que não está saindo mensagem para empresas novas agora? ("" = está enviando normalmente)
 function motivoParado() {
   const est = E.estadoAtual();
-  if (!sock?.user) return "o WhatsApp está desconectado";
+  if (!sock?.user || !conectado) return "o WhatsApp está desconectado (reconectando)";
   if (est.saude?.pausado_ate && Date.now() < new Date(est.saude.pausado_ate).getTime())
     return `pausado por segurança até ${new Date(est.saude.pausado_ate).toLocaleString("pt-BR")} (alguém reclamou: ${est.saude.ultima_reclamacao?.quem || "?"})`;
   const fila = E.proximosLeads().filter(leadDeSite);
@@ -993,7 +1013,7 @@ function statusTexto() {
   const motivo = motivoParado();
   return [
     `📊 Status do bot (versão ${VERSAO})`,
-    `WhatsApp: ${sock?.user ? "conectado ✅" : "desconectado ❌"}`,
+    `WhatsApp: ${sock?.user && conectado ? "conectado ✅" : "reconectando ⏳"}`,
     `Empresas novas abordadas hoje: ${E.enviosHoje(FUSO)}/${limiteDeHoje()}${ultimoEnvio ? ` (última mensagem há ${haQuanto(ultimoEnvio)})` : ""}`,
     `Fila: ${fila.length} empresa(s) esperando a primeira mensagem`,
     `Busca hoje: ${hoje.leads} empresa(s) em ${hoje.buscas} busca(s)${ultimaBusca ? ` | última há ${haQuanto(ultimaBusca.em)}: ${ultimaBusca.texto}` : ""}`,
@@ -1084,7 +1104,7 @@ async function comandoDoDono(texto) {
   const numero = E.soDigitos(partes.filter((p) => p !== slugDado).join(""));
   const responderDono = (t) => avisarDono(t);
 
-  if (cmd === "status" || /^situa/.test(cmd)) return responderDono(statusTexto());
+  if (cmd === "status" || /^situa/.test(cmd)) { await esperarConexao(60_000).catch(() => {}); return responderDono(statusTexto()); }
   if (cmd === "atualizar") {
     await responderDono(`⏳ Baixando a versão mais nova (agora: ${VERSAO})...`);
     try {
@@ -1406,6 +1426,7 @@ async function versaoWhatsApp(forcar = false) {
   return VERSAO_RESERVA;
 }
 let quedasSeguidas = 0;
+let ultimaQueda = 0;
 // Como o bot se apresenta ao WhatsApp. "Mac + app Desktop" passou a ser recusado (erro 428 antes do QR);
 // "navegador Chrome" funciona. Se uma for recusada várias vezes seguidas, tenta a próxima.
 const IDENTIDADES = [Browsers.macOS("Chrome"), Browsers.windows("Chrome"), Browsers.ubuntu("Chrome")];
@@ -1430,6 +1451,11 @@ async function conectar() {
     logger: logWA,
     browser: identidade(),
     markOnlineOnConnect: false,
+    // sinal de vida a cada 15 s: impede que o roteador ou a rede derrubem a conexão parada
+    keepAliveIntervalMs: 15_000,
+    connectTimeoutMs: 60_000,
+    defaultQueryTimeoutMs: 90_000,
+    retryRequestDelayMs: 500,
   });
 
   sock.ev.on("creds.update", saveCreds);
@@ -1456,6 +1482,8 @@ async function conectar() {
       qrcode.generate(qr, { small: true });
     }
     if (connection === "open") {
+      conectado = true;
+      if (quedasSeguidas > 0 && ultimaQueda) E.log(`WhatsApp reconectado em ${Math.round((Date.now() - ultimaQueda) / 1000)} s (nenhuma mensagem se perde).`);
       quedasSeguidas = 0;
       fs.writeFileSync(ARQ_IDENT, String(identAtual));
       E.log(`Conectado como ${sock.user?.id}. Empresas na fila: ${E.proximosLeads().filter(leadDeSite).length}`);
@@ -1472,6 +1500,8 @@ async function conectar() {
       }
     }
     if (connection === "close") {
+      conectado = false;
+      ultimaQueda = Date.now();
       const codigo = lastDisconnect?.error?.output?.statusCode;
       if (codigo === DisconnectReason.loggedOut || codigo === 403) {
         const registrado = estadoAuth?.creds?.registered || estadoAuth?.creds?.me;
@@ -1492,7 +1522,9 @@ async function conectar() {
       quedasSeguidas++;
       const erro = lastDisconnect?.error;
       const detalhe = [erro?.message, erro?.data ? JSON.stringify(erro.data).slice(0, 200) : ""].filter(Boolean).join(" | ");
-      E.log(`Conexão caiu (código ${codigo}${detalhe ? `: ${detalhe}` : ""}). Reconectando...`);
+      // 428/408/503: queda comum do WhatsApp (renova a conexão de tempos em tempos); volta em 1 s.
+      const rotineira = [428, 408, 503, 515].includes(codigo) && quedasSeguidas <= 2;
+      E.log(rotineira ? `WhatsApp renovou a conexão (código ${codigo}); reconectando em 1 s...` : `Conexão caiu (código ${codigo}${detalhe ? `: ${detalhe}` : ""}). Reconectando...`);
       // Sessão que nunca terminou de conectar (sem QR escaneado): começa do zero depois de 3 falhas.
       if (quedasSeguidas === 3 && !estadoAuth?.creds?.registered && !estadoAuth?.creds?.me) {
         fs.rmSync(E.caminho("auth"), { recursive: true, force: true });
@@ -1504,7 +1536,8 @@ async function conectar() {
             " Se continuar, mande esta tela para o Claude.",
         );
       }
-      setTimeout(conectar, quedasSeguidas < 5 ? 3000 : Math.min(60_000, 5000 * quedasSeguidas));
+      try { sock?.end?.(undefined); } catch {}
+      setTimeout(conectar, rotineira ? 1000 : quedasSeguidas < 5 ? 3000 : Math.min(60_000, 5000 * quedasSeguidas));
     }
   });
 }

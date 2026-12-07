@@ -126,5 +126,9 @@ export function proximosLeads() {
     if (tel.length < 12 || vistos.has(tel)) return false;
     vistos.add(tel);
     return !bloqueados.has(tel) && !contato(tel);
-  });
+  })
+    // os mais qualificados primeiro (a sua lista, sem pontuação, continua na frente)
+    .map((l, i) => ({ l, i, p: l.pontos ? Number(l.pontos) : l.produto ? 0 : 1000 }))
+    .sort((a, b) => b.p - a.p || a.i - b.i)
+    .map((x) => x.l);
 }
