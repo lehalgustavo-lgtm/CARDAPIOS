@@ -2,6 +2,7 @@
 // Cada mensagem sorteia peças diferentes (saudação, apresentação, benefício, convite, saída),
 // então quase nenhuma sai igual à outra. O Claude só entra quando o restaurante responde.
 const sorteio = (l) => l[Math.floor(Math.random() * l.length)];
+import { argumentoDe, problemaDe } from "./argumentos.js";
 const maiuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 const semPonto = (s) => String(s || "").trim().replace(/[.!;,]+$/, "");
 
@@ -167,9 +168,12 @@ function elogioSite(lead) {
   ]);
 }
 
-// Pergunta pelo responsável, valoriza o trabalho da empresa e já mostra a prévia do site (sem oferecer "saída").
+// Primeira mensagem: quem é + elogio real → o problema da empresa e por que perde clientes →
+// como o site traz esses clientes → por que vira dinheiro → prévia + pergunta pelo responsável.
+// Sem oferecer "saída".
 export function abordagemSite(config, lead, estrutura, comLink) {
   const fuso = lead.fuso || config.fuso_horario;
+  const a = argumentoDe(lead);
   const ola = `${saudacao(fuso)} ${maiuscula(apresentacaoSite(config))}.`;
   const elogio = elogioSite(lead);
   const faco = sorteio([
@@ -177,51 +181,61 @@ export function abordagemSite(config, lead, estrutura, comLink) {
     "Eu faço sites profissionais para empresas.",
     "Trabalho criando sites profissionais para empresas.",
   ]);
-  const valor = sorteio([
-    "Um trabalho assim merece ser encontrado por quem procura no Google.",
-    "Notei que vocês ainda não têm um site, e quem pesquisa no Google antes de contratar acaba não encontrando vocês.",
-    "Hoje quem pesquisa e não encontra um site acaba chamando o concorrente, e vocês merecem esses clientes.",
-    "Notei que vocês ainda não têm um site, e um trabalho desse merece uma vitrine à altura.",
+  const e = Number(estrutura) || 0;
+  // 1º balão: apresentação e elogio (a ordem muda)
+  const b1 = (e % 2 ? [ola, elogio, faco] : [ola, faco, elogio]).join(" ");
+  // 2º balão: o problema e como ele faz perder clientes (3 jeitos de abrir)
+  const cena = maiuscula(a.momento) + ".";
+  const problema = [
+    `${problemaDe(lead, /nota\s*\d/i.test(elogio))} E isso pesa, porque ${a.momento}.`,
+    `Uma pergunta: quando alguém pesquisa "${a.busca}" no Google, encontra o site de vocês? ${a.nota ? `${/nota\s*\d/i.test(elogio) ? "Mesmo com essa nota" : `Mesmo com nota ${a.nota} no Google`}, a resposta hoje é não: ainda não existe um site de vocês para o cliente ver os serviços e chamar no WhatsApp.` : "Hoje a resposta é não."} ${cena} Esse cliente está procurando exatamente o que vocês fazem, e acaba indo para outro.`,
+    `${cena} Hoje, quem faz essa pesquisa em ${a.cidade} não encontra um site de vocês${a.nota && !/nota\s*\d/i.test(elogio) ? `, mesmo com a nota ${a.nota} no Google` : ""}, e esse cliente vai para quem aparece.`,
+  ][Math.floor(e / 2) % 3];
+  const como = sorteio([
+    "O site resolve isso: ele é preparado para o Google, mostra os serviços, o endereço e as avaliações, e cada botão abre o WhatsApp de vocês com a mensagem pronta. A pessoa pesquisa, vê que vocês são bons e chama na hora.",
+    "É isso que o site resolve: ele é preparado para o Google e mostra os serviços, o endereço e as avaliações. Com um toque, o cliente cai no WhatsApp de vocês com a mensagem pronta, em vez de chamar o concorrente.",
+    "Com o site, vocês passam a ter uma vitrine aberta 24 horas: preparada para o Google, com os serviços, o endereço e um botão que leva o cliente direto para o WhatsApp de vocês, com a mensagem pronta.",
+  ]);
+  const b2 = `${problema}\n\n${como}`;
+  // 3º balão: dinheiro + prévia + responsável
+  const ganho = sorteio([
+    `E a conta é simples: ${a.valor}. O site é pagamento único, sem mensalidade, então basta um cliente novo para ele se pagar. Todo cliente depois disso é lucro.`,
+    `Pensa no retorno: ${a.valor}. Como o site é pagamento único, sem mensalidade, um único cliente novo já paga o investimento, e o resto vira lucro para vocês.`,
   ]);
   const responsavel = sorteio([
     "Estou falando com o responsável pela empresa?",
     "Você é o responsável pela empresa?",
-    "Com quem eu falo sobre a divulgação da empresa?",
     "Consigo falar com o responsável pela empresa?",
   ]);
-  // 6 jeitos de ordenar as ideias (o bot mede qual dá mais resposta); todos com elogio e valor
-  const ordem = {
-    0: [ola, faco, elogio, valor],
-    1: [ola, elogio, faco, valor],
-    2: [ola, elogio, valor, faco],
-    3: [ola, faco, valor, elogio],
-    4: [ola, elogio, faco],
-    5: [ola, faco, elogio],
-  }[estrutura] ?? [ola, faco, elogio, valor];
-  const b1 = ordem.join(" ");
   const link = lead.demo;
   const nome = String(lead.nome || "").trim();
-  if (!comLink || !link) {
-    return [`${b1} Gostaria de mostrar como ficaria o site de vocês. ${responsavel}`];
-  }
+  if (!comLink || !link) return [b1, b2, `${ganho}\n\nPosso mostrar como ficaria o site de vocês? ${responsavel}`];
   const fraseLink = sorteio([
-    `Montei uma prévia do site de vocês, já com o nome ${nome} e o WhatsApp da empresa: ${link}`,
-    `Para você ver como fica, já deixei pronta uma prévia do site de vocês: ${link}`,
+    `Para você ver na prática, montei uma prévia do site de vocês, já com o nome ${nome} e o WhatsApp da empresa: ${link}`,
+    `Já deixei pronta uma prévia do site de vocês, para você ver como fica: ${link}`,
     `Fiz uma prévia do site de vocês, com o nome ${nome}, para você ver na prática: ${link}`,
   ]);
-  return [b1, `${fraseLink}\n\n${responsavel}`];
+  return [b1, b2, `${ganho}\n\n${fraseLink}\n\n${responsavel}`];
 }
 
+// Follow-up: cada um traz UM argumento novo e bem explicado (na ordem), sempre ligado ao problema da empresa.
 export function followupSite(config, lead, n = 0, mandouLink = true) {
-  const nome = String(lead.nome || "").trim();
+  const a = argumentoDe(lead);
   const per = periodo(lead.fuso || config.fuso_horario);
   const abre = sorteio([`${per}!`, "Olá!", `${per}, tudo bem?`]);
-  const corpo = sorteio([
-    ...(mandouLink ? [`Passando para saber se o responsável conseguiu ver a prévia do site que montei para vocês. Eu ajusto tudo com as informações e fotos de vocês, e fica pronto no mesmo dia. Quem é a melhor pessoa para eu conversar?`] : []),
-    "Uma informação que não comentei: o site é pagamento único, sem mensalidade, e eu cuido de tudo. Você é o responsável pela empresa, ou pode me indicar quem é?",
-    "Hoje, quando alguém pesquisa vocês no Google, encontra um site com os serviços e o WhatsApp? Foi por isso que pensei em vocês. Posso mostrar ao responsável como fica?",
-    "Sei que a rotina é corrida, então serei breve: vocês me mandam as fotos e informações e eu deixo o site pronto no mesmo dia. Posso falar com o responsável pela empresa?",
-  ]);
-  const fim = n > 0 ? (mandouLink ? " O link da prévia continua disponível." : "") : "";
-  return [`${abre} ${corpo}${fim}`];
+  const quem = sorteio(["Você é o responsável pela empresa?", "Consigo falar com o responsável pela empresa?", "Posso falar com o responsável pela empresa?"]);
+  const angulos = [
+    // 1) a cena de busca e o cliente perdido
+    `Fiquei pensando em vocês: ${a.momento}. Sem site, esse cliente está procurando exatamente o que vocês fazem e não encontra vocês. É esse cliente que o site traz.${mandouLink ? " A prévia que montei mostra como ficaria." : ""} ${quem}`,
+    // 2) a conta do dinheiro
+    `Uma conta rápida: ${a.valor}. O site é pagamento único, sem mensalidade, então basta UM cliente novo para ele se pagar. Do segundo em diante, é dinheiro a mais no caixa de vocês. ${quem}`,
+    // 3) como funciona na prática (o caminho até o WhatsApp)
+    `Explicando melhor como o site traz cliente: a pessoa pesquisa "${a.busca}", encontra o site de vocês, vê os serviços${a.nota ? `, a nota ${a.nota} no Google` : ""} e o endereço, e com um toque já cai no WhatsApp de vocês com a mensagem pronta. E funciona 24 horas, inclusive quando vocês estão fechados. ${quem}`,
+    // 4) confiança e facilidade
+    `Hoje o cliente pesquisa antes de escolher, e quem tem site passa mais confiança do que quem só tem rede social. Para vocês não dá trabalho nenhum: me mandam as fotos e as informações, e eu deixo o site pronto no mesmo dia. ${quem}`,
+  ];
+  // cada empresa começa num ângulo diferente (fixo pelo nome) e os próximos follow-ups seguem a ordem
+  const semente = [...String(lead.nome || "")].reduce((t, c) => t + c.charCodeAt(0), 0);
+  const corpo = angulos[(semente + (Number(n) || 0)) % angulos.length];
+  return [`${abre} ${corpo}`];
 }

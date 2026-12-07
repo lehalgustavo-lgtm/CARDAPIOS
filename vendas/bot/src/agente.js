@@ -6,6 +6,7 @@
 //   "nenhuma" -> o bot não responde sozinho: te avisa e você responde pelo celular
 import { z } from "zod";
 import { abordagemPronta, followupPronto, abordagemSite, followupSite } from "./modelos.js";
+import { blocoArgumento } from "./argumentos.js";
 import { execFile } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
@@ -74,7 +75,7 @@ function transcricao(c) {
 // Estruturas de abertura: cada primeira mensagem sorteia uma, para nenhuma sair igual à outra.
 // Todas seguem o mesmo formato claro (quem é + faz cardápio digital + por que eles + pede permissão);
 // muda o jeito de abrir. O bot mede qual gera mais resposta e usa mais a melhor.
-export const ESTRUTURAS_VERSAO = 4;
+export const ESTRUTURAS_VERSAO = 5;
 export const ESTRUTURAS = [
   "apresentação (nome + 'faço cardápios digitais para <tipo de negócio>') → elogio curto e real do gancho → o que o cardápio faz em uma frase → 'posso te mostrar como ficaria o de vocês?'",
   "apresentação (nome + cardápio digital) → por que pensou nessa casa (gancho) → benefício principal do tipo de negócio em uma frase → 'posso te apresentar rapidinho?'",
@@ -105,7 +106,7 @@ const TAREFAS = {
   resposta:
     "O cliente respondeu. Escreva a próxima resposta, avançando no funil conforme o roteiro.",
   retomada:
-    "O cliente parou de responder no meio da conversa (há alguns dias). Escreva UMA mensagem de retomada seguindo a seção de retomada do roteiro: retome exatamente o ponto onde parou, traga um argumento novo ou uma facilidade que ainda não usou, e termine com uma pergunta simples de sim ou não. Curta (1 ou 2 balões), sem pressão, sem repetir link que já mandou. Mantenha a etapa atual.",
+    "O cliente parou de responder no meio da conversa (há alguns dias). Escreva UMA mensagem de retomada seguindo a seção de retomada do roteiro: retome exatamente o ponto onde parou, traga um argumento novo (do bloco problema_e_ganho: o cliente que ela está perdendo, como o site traz esse cliente, ou a conta de que um cliente já paga o site) ou uma facilidade que ainda não usou, e termine com uma pergunta simples de sim ou não. Curta (1 ou 2 balões), sem pressão, sem repetir link que já mandou. Mantenha a etapa atual.",
 };
 
 // O que a pesquisa achou sobre o restaurante (avaliações, pontos fortes, dores prováveis).
@@ -398,7 +399,8 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const blocoPortfolio = portfolio.length
     ? `<sites_entregues>\nSites REAIS que você já entregou e o cliente aprovou (prova de verdade: pode mandar UM link quando a pessoa tiver dúvida se o trabalho é bom ou pedir exemplos; de preferência do mesmo ramo):\n${portfolio.map((p) => `- ${p.nome} (${p.nicho || "empresa"}, ${p.cidade || ""}): ${p.url}`).join("\n")}\n</sites_entregues>\n\n`
     : "";
-  const ped = blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
+  const blocoProblema = (contato.produto || "site") === "site" ? blocoArgumento(contato.lead) + "\nSempre ligue o que você escreve a ESSE problema: por que a empresa perde clientes hoje, como o site traz esses clientes e por que isso vira dinheiro (seção 'Venda pelo problema' do roteiro).\n\n" : "";
+  const ped = blocoProblema + blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
   d.mensagens = d.mensagens.map((m) => m.trim()).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
