@@ -1164,10 +1164,11 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token|limite)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
 • github SUA-CHAVE → troca a chave do GitHub (eu confiro se ela grava antes de salvar). Só "github" mostra como criar a chave
+• limite 50 → contatos novos por dia, já valendo hoje (sem a subida gradual)
 • resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
 • mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe)
 • atualizar → o bot baixa a versão mais nova e reinicia sozinho (não precisa do Mac na mão)
@@ -1212,6 +1213,37 @@ async function comandoDoDono(texto) {
   const responderDono = (t) => avisarDono(t);
 
   // "resetar": zera as buscas e os envios de hoje (os limites diários voltam do zero)
+  // "limite 50": contatos novos por dia, já a partir de hoje (sem a subida gradual do aquecimento)
+  if (cmd === "limite") {
+    const n = parseInt(partes[0], 10);
+    if (!Number.isFinite(n) || n < 1 || n > 200) return responderDono(`Mande assim:  limite 50\n(hoje o limite é ${limiteDeHoje()} contatos novos por dia)`);
+    const arq = E.caminho("config.json");
+    const cfg = JSON.parse(fs.readFileSync(arq, "utf8"));
+    cfg.limites = { ...(cfg.limites || {}), novos_contatos_por_dia: n, aquecimento: { ...(cfg.limites?.aquecimento || {}), inicio: n } };
+    cfg.busca = { ...(cfg.busca || {}), leads_por_dia: Math.max(n, cfg.busca?.leads_por_dia ?? 50) };
+    fs.copyFileSync(arq, arq + ".antes-limite");
+    fs.writeFileSync(arq + ".tmp", JSON.stringify(cfg, null, 2));
+    fs.renameSync(arq + ".tmp", arq);
+    config.limites = cfg.limites;
+    config.busca = cfg.busca;
+    R.meta = n;
+    R.inicio = n;
+    E.log(`Comando "limite": ${n} contatos novos por dia, a partir de hoje.`);
+    acordarAgendador();
+    acordarBusca();
+    const feitos = E.enviosHoje(FUSO);
+    const faltam = Math.max(0, limiteDeHoje() - feitos);
+    const fila = E.proximosLeads().filter(leadDeSite).length;
+    const reduzido = E.estadoAtual().saude?.reduzido_ate && Date.now() < new Date(E.estadoAtual().saude.reduzido_ate).getTime();
+    return responderDono(
+      `✅ Limite: ${n} contatos novos por dia, já valendo hoje (${feitos}/${limiteDeHoje()}).\n` +
+        `Continua no máximo ${R.porHora} por hora e só das ${R.janelas[0][0]}h às ${R.janelas[0][1]}h, para o envio não parecer robô: os ${faltam} que faltam hoje levam umas ${Math.ceil(faltam / R.porHora)} hora(s).\n` +
+        `Fila agora: ${fila} empresa(s)${fila < faltam ? "; a busca continua achando mais ao longo do dia" : ""}.` +
+        (reduzido ? `\n⚠️ O ritmo está pela metade por proteção (pouca gente respondeu). Para tirar: resetar pausa` : "") +
+        `\n⚠️ Número novo mandando muito de uma vez tem mais risco de bloqueio do WhatsApp. Se aparecer reclamação, o bot pausa sozinho e te avisa.`,
+    );
+  }
+
   if (cmd === "github" || cmd === "token") return responderDono(await trocarTokenGithub(resto));
 
   if (cmd === "resetar" || cmd === "reset" || cmd === "zerar") return responderDono(resetarHoje(partes.some((p) => /pausa|liberar/i.test(p))));

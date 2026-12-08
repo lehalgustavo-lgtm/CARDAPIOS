@@ -47,6 +47,23 @@ if command -v npm >/dev/null 2>&1; then
   npm install --silent --no-audit --no-fund >/dev/null 2>&1 || npm install --no-audit --no-fund
 fi
 
+# 3b) LIMITE=50: contatos novos por dia já a partir de hoje (sem a subida gradual do aquecimento)
+if [ -n "${LIMITE:-}" ]; then
+  if LIMITE="$LIMITE" BOT="$BOT" node -e '
+    const fs = require("fs"), path = require("path");
+    const n = parseInt(process.env.LIMITE, 10);
+    if (!(n >= 1 && n <= 200)) { console.log("❌ LIMITE precisa ser um número de 1 a 200"); process.exit(1); }
+    const arq = path.join(process.env.BOT, "config.json");
+    const cfg = JSON.parse(fs.readFileSync(arq, "utf8"));
+    cfg.limites = { ...(cfg.limites || {}), novos_contatos_por_dia: n, aquecimento: { ...(cfg.limites?.aquecimento || {}), inicio: n } };
+    cfg.busca = { ...(cfg.busca || {}), leads_por_dia: Math.max(n, cfg.busca?.leads_por_dia ?? 50) };
+    fs.copyFileSync(arq, arq + ".antes-limite");
+    fs.writeFileSync(arq + ".tmp", JSON.stringify(cfg, null, 2));
+    fs.renameSync(arq + ".tmp", arq);
+    console.log(`✅ Limite: ${n} contatos novos por dia, já valendo hoje (no máximo ${cfg.limites.max_por_hora ?? 6} por hora).`);
+  '; then :; else echo "⚠️  Não consegui mudar o limite."; fi
+fi
+
 # 4) confere se a copy nova entrou
 if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Fiquei curioso" "$BOT/src/modelos.js" && grep -q "chegam mais por indicação ou pela internet" "$PASTA/references/estrategia-negociacao.md"; then
   echo "✅ Atualizado para: $NOVA (copy nova: "indicação ou internet?" + rascunho do site, sem frase de saída)"
