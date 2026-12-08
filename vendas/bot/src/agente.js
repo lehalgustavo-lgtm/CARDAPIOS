@@ -5,7 +5,7 @@
 //   "claude"  -> API do Claude (paga por uso)
 //   "nenhuma" -> o bot não responde sozinho: te avisa e você responde pelo celular
 import { z } from "zod";
-import { abordagemPronta, followupPronto, abordagemSite, followupSite } from "./modelos.js";
+import { abordagemPronta, followupPronto, abordagemSite, followupSite, jaSeApresentou, marcaDe, ramoNoPlural, nomeCurto } from "./modelos.js";
 import { blocoArgumento } from "./argumentos.js";
 import { execFile } from "node:child_process";
 import os from "node:os";
@@ -420,7 +420,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
     const mandouLink = contato.historico.some((m) => m.de === "eu" && /https?:\/\//.test(m.texto));
     const mensagens = tarefa === "abordagem"
       ? (ehSite ? abordagemSite : abordagemPronta)(config, lead, estr, !semLinkNaAbertura(config))
-      : (ehSite ? followupSite : followupPronto)(config, lead, contato.followups || 0, mandouLink);
+      : (ehSite ? followupSite : followupPronto)(config, lead, contato.followups || 0, mandouLink, jaSeApresentou(config, contato.historico));
     const d = { mensagens, etapa: "abordado", acao: "nenhuma", resumo_para_dono: "" };
     if (tarefa === "abordagem" && abertura) d.abertura = abertura;
     return conferir(d, config, contato);
@@ -440,13 +440,22 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const ehSiteC = (contato.produto || "site") === "site";
   const demo = contato.lead.demo;
   const mandouPrevia = Boolean(demo) && contato.historico.some((m) => m.de === "eu" && m.texto.includes(demo));
-  const blocoPrevia = !ehSiteC ? "" : demo
+  const apresentou = jaSeApresentou(config, contato.historico);
+  const lead = contato.lead;
+  const temSite = lead.site && !/^(n[ãa]o|sem|-)/i.test(String(lead.tem_site || ""));
+  const blocoPrevia = !ehSiteC ? "" : !apresentou
+    ? `<passo>A sua primeira mensagem foi SÓ um cumprimento ("Oi, tudo bem?"). Agora a pessoa respondeu. Responda assim, com tom humano e gentil:
+- 1º balão: responda ao que ela disse (se ela disse "tudo bem, e você?", diga que está bem e agradeça; se perguntou quem é ou o que deseja, a apresentação abaixo já responde).
+- 2º balão: apresente-se de um jeito natural: você é o ${config.vendedor?.nome || "Gustavo"}, trabalha na ${marcaDe(config)} e faz sites para ${ramoNoPlural(lead.nicho)}. ${temSite ? `Diga que viu o site atual da ${nomeCurto(lead.nome)} e que dá para deixar bem mais completo` : `Diga que viu que a ${nomeCurto(lead.nome)} ainda não tem site`}${demo ? ", e que fez um site para eles, com o nome da empresa. Termine perguntando se a pessoa quer ver o site que você fez." : ", e que teve uma ideia de como ficaria o site deles. Termine perguntando se pode mostrar como ficaria (NÃO prometa link nem prévia pronta)."}
+- NÃO mande link nesta resposta e não fale de preço. Pode citar, em meia frase, um elogio real (nota no Google, avaliações), se tiver.
+- Se ela recusou de cara ou pediu para não mandar mensagem, siga o roteiro de recusa.</passo>\n\n`
+    : demo
     ? mandouPrevia
       ? `<previa>O link da prévia (${demo}) JÁ foi mandado nesta conversa. Não mande de novo, a não ser que a pessoa peça.</previa>\n\n`
-      : `<previa>A primeira mensagem NÃO levou o link: ela perguntou se os clientes novos chegam mais por indicação ou pela internet e ofereceu mandar o link do rascunho (a prévia do site) se a pessoa tiver curiosidade. Se a pessoa respondeu qualquer coisa que não seja recusa, mande NESTA resposta o link da prévia: ${demo}
-- 1º balão: responda ao que ela disse. Se ela respondeu a pergunta, comente a resposta dela. 2º balão: o argumento e o link. "Por indicação": ótimo sinal de trabalho bem feito, e quem recebe a indicação quase sempre pesquisa no Google antes de chamar; sem site, parte dessas indicações se perde. "Pela internet / Instagram / Google": então o site é o que transforma essa busca em mensagem no WhatsApp, e hoje quem pesquisa e não acha um site acaba indo no concorrente. "Os dois": as duas coisas passam pelo Google.
-- Com o link: é um rascunho do site da empresa dela, com o nome dela; os textos e fotos são modelo e são trocados pelos reais. Peça para abrir no celular e dizer o que achou.
-- Se ela perguntou outra coisa (preço, prazo, quem é você), responda também.</previa>\n\n`
+      : `<previa>Você já se apresentou e perguntou se a pessoa quer ver o site que fez para a empresa dela. Se ela respondeu qualquer coisa que não seja recusa ("quero", "pode mandar", "sim", "o que é?", uma pergunta), mande NESTA resposta o link da prévia: ${demo}
+- 1º balão: responda ao que ela disse. Se ela fez uma pergunta (preço, prazo, quem é você), responda.
+- 2º balão: o link, dizendo que é o site da empresa dela, com o nome dela, e que os textos e fotos são modelo e são trocados pelos reais. Peça para abrir no celular e dizer o que achou.
+- Se ela respondeu sobre como os clientes chegam (indicação, internet, Instagram), ligue isso ao problema: quem é indicado ou pesquisa na internet passa pelo Google, e sem site parte desses clientes vai para o concorrente.</previa>\n\n`
     : `<previa>Esta empresa ainda NÃO tem prévia pronta: não prometa mandar prévia nem link de exemplo. Se a pessoa aceitou ouvir, explique em 2 ou 3 frases como o site resolve o problema dela (aparece no Google, mostra os serviços e as avaliações, leva o cliente direto para o WhatsApp, fica pronto no mesmo dia) e pergunte se faz sentido para ela.</previa>\n\n`;
   const blocoProblema = blocoPrevia + (ehSiteC ? blocoArgumento(contato.lead) + "\nSempre ligue o que você escreve a ESSE problema: por que a empresa perde clientes hoje, como o site traz esses clientes e por que isso vira dinheiro (seção 'Venda pelo problema' do roteiro).\n\n" : "");
   const ped = blocoProblema + blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
@@ -467,6 +476,8 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
       d.mensagens = [d.mensagens[0], `${contato.lead.demo ? "Já deixei o cardápio de vocês pronto" : "Veja um exemplo de como funciona"}, basta abrir no celular e tocar em um prato: ${linkAgora}`];
     }
   }
+  // a pessoa respondeu: a conversa já começou (sem isso, a retomada não acontece se ela sumir depois)
+  if (tarefa === "resposta" && d.etapa === "abordado") d.etapa = "interessado";
   if (tarefa === "abordagem" && abertura) d.abertura = abertura;
   return conferir(d, config, contato, portfolio);
 }

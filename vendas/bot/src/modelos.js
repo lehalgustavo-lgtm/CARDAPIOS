@@ -221,7 +221,7 @@ function clientesDe(nicho) {
 //   Pergunto porque trabalho com sites pra negócios da região e fiz um rascunho pra vocês. Se tiver
 //   curiosidade, te mando o link.
 // Sem link (vai quando a pessoa responde). As variações mudam pouco, para medir qual responde mais.
-export function abordagemSite(config, lead, estrutura) {
+export function abordagemSiteCompleta(config, lead, estrutura) {
   const e = Number(estrutura) || 0;
   const empresa = nomeCurto(lead.nome);
   const pessoa = pessoaDe(lead);
@@ -267,9 +267,71 @@ export function abordagemSite(config, lead, estrutura) {
   return [`${ola}\n${intro}Pesquisando ${ramo} em ${cidade}, ${vi}\n${pergunta}\n${rascunho}`.replace(/[ \t]+/g, " ")];
 }
 
+// ---------- fluxo em 3 passos (atual) ----------
+// 1) só um cumprimento ("Oi, tudo bem?");
+// 2) quando a pessoa responde: "me chamo Gustavo, trabalho na Presença Web, faço sites para <ramo>;
+//    vi que vocês ainda não têm site e fiz um pra vocês, quer ver?" (escrito pelo Claude, humanizado);
+// 3) quando ela aceita: o link da prévia.
+export const marcaDe = (config) => String(config.vendedor?.marca || "Presença Web").trim();
+
+// "clínica veterinária" -> "clínicas veterinárias"; "salão de beleza" -> "salões de beleza"
+const NAO_PLURALIZA = /^(auto|pet|personal|self|home|moto|bar|spa|nail|lash|design)$/i;
+function pluralPalavra(w) {
+  if (NAO_PLURALIZA.test(w) || w.length < 3) return w;
+  if (/ão$/.test(w)) return w.replace(/ão$/, "ões");
+  if (/[aeiouáéíóúâêô]$/i.test(w)) return w + "s";
+  if (/m$/.test(w)) return w.replace(/m$/, "ns");
+  if (/(trainer|designer|center|shop|studio|buffet|food|truck)$/i.test(w)) return w + "s";
+  if (/[aeiou]l$/i.test(w)) return w.replace(/l$/, "is");
+  if (/[rz]$/i.test(w)) return w + "es";
+  if (/s$/i.test(w)) return w;
+  return w + "s";
+}
+export function ramoNoPlural(nicho) {
+  const n = String(nicho || "").toLowerCase().trim();
+  if (!n) return "empresas da região";
+  const m = n.match(/^(.*?)(\s+(?:de|do|da|dos|das|para|pra|e)\s+.*)?$/);
+  const cabeca = m[1].split(/\s+/).map(pluralPalavra).join(" ");
+  return cabeca + (m[2] || "");
+}
+
+export function abordagemSite(config, lead, estrutura) {
+  const e = Number(estrutura) || 0;
+  const pessoa = pessoaDe(lead);
+  const per = periodo(lead.fuso || config.fuso_horario).toLowerCase();
+  const opcoes = pessoa
+    ? [`Oi, ${pessoa}, tudo bem?`, `Olá, ${pessoa}, tudo bem?`, `Oi, ${pessoa}, ${per}! Tudo bem?`]
+    : ["Oi, tudo bem?", "Olá, tudo bem?", `Oi, ${per}! Tudo bem?`, `Olá, ${per}! Tudo bem?`, "Oi! Tudo bem?", `${per.charAt(0).toUpperCase() + per.slice(1)}! Tudo bem?`];
+  return [opcoes[e % opcoes.length]];
+}
+
+// a apresentação (passo 2) já foi feita nesta conversa? (conversas antigas, com a primeira mensagem completa, contam como sim)
+export function jaSeApresentou(config, historico) {
+  const marca = marcaDe(config).toLowerCase();
+  return historico.some((m) => m.de === "eu" && (m.texto.toLowerCase().includes(marca) || /Fiquei curioso|Me chamo|me chamo/.test(m.texto)));
+}
+
+// follow-up de quem não respondeu ao "Oi, tudo bem?": a apresentação completa, perguntando se quer ver o site
+export function apresentacaoInicial(config, lead) {
+  const pessoa = pessoaDe(lead);
+  const empresa = nomeCurto(lead.nome);
+  const nome = config.vendedor?.nome || "Gustavo";
+  const marca = marcaDe(config);
+  const ramo = ramoNoPlural(lead.nicho);
+  const temSite = lead.site && !/^(n[ãa]o|sem|-)/i.test(String(lead.tem_site || ""));
+  const vi = temSite
+    ? `Vi o site ${pessoa ? "que você tem" : `da ${empresa}`} e acho que dá pra deixar ele bem mais completo`
+    : `Vi que ${pessoa ? "você ainda não tem" : `a ${empresa} ainda não tem`} site`;
+  const oferta = lead.demo
+    ? sorteio([`então tomei a liberdade de fazer um ${pessoa ? "pra você" : "pra vocês"}. Quer ver como ficou?`, `e fiz um ${pessoa ? "com o seu nome" : "com o nome de vocês"} pra mostrar como ficaria. Quer ver?`])
+    : `e tive uma ideia de como ficaria ${pessoa ? "o seu" : "o de vocês"}. Posso te mostrar?`;
+  return [`Oi! Me chamo ${nome} e trabalho na ${marca}, fazendo sites pra ${ramo}. ${vi}, ${oferta}`];
+}
+
 // Follow-up: curto, um argumento por vez, sempre terminando com uma pergunta fácil de responder.
 // O primeiro (se a prévia ainda não foi mandada) já entrega a prévia: valor antes de pedir de novo.
-export function followupSite(config, lead, n = 0, mandouLink = true) {
+export function followupSite(config, lead, n = 0, mandouLink = true, apresentou = true) {
+  if (!apresentou) return apresentacaoInicial(config, lead);
   const a = argumentoDe(lead);
   const empresa = nomeCurto(lead.nome);
   const pessoa = pessoaDe(lead);
@@ -278,7 +340,7 @@ export function followupSite(config, lead, n = 0, mandouLink = true) {
   const vcs = pessoa ? "você" : "vocês";
   const zap = pessoa ? "seu WhatsApp" : "WhatsApp de vocês";
   const ver = lead.demo ? (mandouLink ? "Conseguiu abrir a prévia que te mandei?" : `Quer ver como ficaria o ${pessoa ? "seu" : "de vocês"}?`) : "Faz sentido conversarmos?";
-  if (!mandouLink && lead.demo && (Number(n) || 0) === 0)
+  if (!mandouLink && lead.demo && (Number(n) || 0) <= 1)
     return [`${abre} Para facilitar, já deixei pronta a prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`}: ${lead.demo}\nDá uma olhada quando puder e me diz o que achou?${pessoa ? "" : " Se o responsável for outra pessoa, pode repassar para ele."}`];
   const angulos = [
     `${abre} Só retomando: hoje quem pesquisa "${a.busca}" no Google encontra os concorrentes e não encontra ${pessoa ? "você" : `a ${empresa}`}. Um site simples resolve isso e leva o cliente direto para o ${zap}. Faz sentido conversarmos?`,
