@@ -614,31 +614,37 @@ async function vigiarBusca() {
     E.log("Busca automática de leads desligada (precisa do Claude da assinatura).");
     return;
   }
-  const metaNormal = config.busca?.leads_por_dia ?? 50;
-  const maxNormal = config.busca?.max_buscas_por_dia ?? 25;
-  const meta0 = metaNormal;
-  E.log(`Busca automática: até ${meta0} leads novos por dia, pelo Brasil todo.`);
+  // Enche a fila até "fila_alvo" empresas (padrão 250) e para. Quando a fila zerar, enche de novo.
+  E.log(`Busca automática: enche a fila até ${filaAlvo()} empresas; quando a fila zerar, busca de novo.`);
   while (true) {
-    let espera = 20 * 60 * 1000;
-    // o comando "mais" aumenta a meta de hoje (e as buscas permitidas para chegar nela)
-    const ex = extraDeHoje();
-    const meta = metaNormal + ex.leads;
-    const maxBuscas = maxNormal + Math.ceil(ex.leads * 1.5);
+    let espera = 10 * 60 * 1000;
     try {
-      const hoje = achadosHoje(FUSO);
+      const est = E.estadoAtual();
       const naFila = E.proximosLeads().filter(leadDeSite).length;
-      if (hoje.leads >= meta) E.log(`Busca: meta de hoje atingida (${hoje.leads} leads). Volta amanhã.`);
-      // fila quase vazia: o limite diário dobra, para o bot nunca ficar parado sem ninguém para abordar
-      const limite = naFila < 10 ? maxBuscas * 2 : maxBuscas;
-      if (hoje.leads >= meta) {}
-      else if (hoje.buscas >= limite) E.log(`Busca: limite de ${limite} buscas por dia atingido. Volta amanhã.`);
-      else if (naFila >= 400) E.log(`Busca: pausada, já há ${naFila} empresas na fila esperando mensagem.`);
-      if (hoje.leads < meta && hoje.buscas < limite && naFila < 400) {
+      const hoje = achadosHoje(FUSO);
+      est.busca_enchendo ??= true;
+      if (est.busca_enchendo && naFila >= filaAlvo()) {
+        est.busca_enchendo = false;
+        E.salvar();
+        E.log(`Busca: fila cheia (${naFila} empresas). Para de buscar e volta quando a fila zerar.`);
+        avisarDono(`📦 Fila cheia: ${naFila} empresas qualificadas esperando a primeira mensagem. A busca parou e volta sozinha quando a fila zerar.`).catch(() => {});
+      } else if (!est.busca_enchendo && naFila === 0) {
+        est.busca_enchendo = true;
+        E.salvar();
+        E.log(`Busca: a fila zerou. Voltando a buscar até ${filaAlvo()} empresas.`);
+        avisarDono(`🔎 A fila zerou: voltei a buscar empresas até chegar em ${filaAlvo()}.`).catch(() => {});
+      }
+      // trava de segurança para não gastar o plano do Claude sem fim num dia só
+      const tetoDia = config.busca?.max_buscas_por_dia_enchendo ?? 300;
+      if (est.busca_enchendo && hoje.buscas >= tetoDia) {
+        E.log(`Busca: ${hoje.buscas} buscas hoje (teto de segurança ${tetoDia}). Continua amanhã até chegar em ${filaAlvo()}.`);
+        espera = 60 * 60 * 1000;
+      } else if (est.busca_enchendo) {
         const novos = await buscarLote(config, 10);
         ultimaBusca = { em: Date.now(), texto: novos < 0 ? `as cidades escolhidas (${(config.busca?.cidades || []).join(", ")}) já foram todas pesquisadas nesta semana; deixe a busca no Brasil todo para achar mais` : `${novos} empresa(s) nova(s)` };
         if (novos < 0) espera = 3 * 3600_000;
         if (novos > 0) acordarAgendador();
-        if (novos >= 0) espera = aleatorio(2, 5) * 60 * 1000;
+        if (novos >= 0) espera = aleatorio(1, 3) * 60 * 1000;
       }
       errosBusca = 0;
     } catch (e) {
@@ -656,6 +662,7 @@ async function vigiarBusca() {
   }
 }
 let acordarBusca = () => {};
+const filaAlvo = () => config.busca?.fila_alvo ?? 250;
 
 async function agendador() {
   if (agendadorRodando) return;
@@ -1120,6 +1127,7 @@ function statusTexto() {
     `WhatsApp: ${sock?.user && conectado ? "conectado ✅" : "reconectando ⏳"}`,
     `Empresas novas abordadas hoje: ${E.enviosHoje(FUSO)}/${limiteDeHoje()}${ultimoEnvio ? ` (última mensagem há ${haQuanto(ultimoEnvio)})` : ""}`,
     `Fila: ${fila.length} empresa(s) esperando a primeira mensagem`,
+    `Busca: ${E.estadoAtual().busca_enchendo === false ? `fila cheia, parada; volta quando a fila zerar` : `enchendo a fila até ${filaAlvo()}`}\n` +
     `Busca hoje: ${hoje.leads} empresa(s) em ${hoje.buscas} busca(s)${ultimaBusca ? ` | última há ${haQuanto(ultimaBusca.em)}: ${ultimaBusca.texto}` : ""}`,
     `Conversas: ${conta((c) => c.etapa === "abordado")} abordadas, ${conta((c) => ["interessado", "diagnostico", "proposta", "negociacao"].includes(c.etapa))} em negociação, ${conta((c) => ["fechamento", "aguardando_pagamento"].includes(c.etapa))} aguardando pagamento, ${conta((c) => c.cliente)} cliente(s)`,
     motivo ? `⚠️ Por que não está mandando agora: ${motivo}` : "✅ Mandando mensagens normalmente.",
@@ -1260,6 +1268,7 @@ async function comandoDoDono(texto) {
     x.leads += leads;
     x.envios += envios;
     E.salvar();
+    if (leads > 0) est.busca_enchendo = true;
     E.log(`Comando "mais": +${leads} empresas para buscar e +${envios} contatos novos hoje.`);
     acordarBusca();
     acordarAgendador();
