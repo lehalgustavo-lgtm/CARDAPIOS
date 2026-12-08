@@ -219,7 +219,7 @@ function clientesDe(nicho) {
 //   no Google. Parabéns, isso não é fácil de conquistar!
 //   Fiquei curioso: hoje os <clientes> novos chegam mais por indicação ou pela internet?
 //   Pergunto porque trabalho com sites pra negócios da região e fiz um rascunho pra vocês. Se tiver
-//   curiosidade, te mando o link. E se não for o caso, sem problema nenhum 🙂
+//   curiosidade, te mando o link.
 // Sem link (vai quando a pessoa responde). As variações mudam pouco, para medir qual responde mais.
 export function abordagemSite(config, lead, estrutura) {
   const e = Number(estrutura) || 0;
@@ -260,10 +260,10 @@ export function abordagemSite(config, lead, estrutura) {
   ][e % 6];
   const rascunho = lead.demo
     ? [
-        `Pergunto porque trabalho com sites pra negócios da região e fiz um rascunho pra ${vcs}. Se tiver curiosidade, te mando o link. E se não for o caso, sem problema nenhum 🙂`,
-        `Pergunto porque trabalho com sites pra negócios da região e já fiz um rascunho do site ${pessoa ? "com o seu nome" : `da ${empresa}`}. Se tiver curiosidade, te mando o link. E se não for o caso, sem problema nenhum 🙂`,
+        `Pergunto porque trabalho com sites pra negócios da região e fiz um rascunho pra ${vcs}. Se tiver curiosidade, te mando o link.`,
+        `Pergunto porque trabalho com sites pra negócios da região e já fiz um rascunho do site ${pessoa ? "com o seu nome" : `da ${empresa}`}. Se tiver curiosidade, te mando o link.`,
       ][Math.floor(e / 3) % 2]
-    : `Pergunto porque trabalho com sites pra negócios da região e tenho uma ideia pra ${vcs}. Se tiver curiosidade, te explico rapidinho. E se não for o caso, sem problema nenhum 🙂`;
+    : `Pergunto porque trabalho com sites pra negócios da região e tenho uma ideia pra ${vcs}. Se tiver curiosidade, te explico rapidinho.`;
   return [`${ola}\n${intro}Pesquisando ${ramo} em ${cidade}, ${vi}\n${pergunta}\n${rascunho}`.replace(/[ \t]+/g, " ")];
 }
 
