@@ -22,6 +22,7 @@ import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
 import * as CF from "./dominios.js";
+import * as HG from "./hostinger.js";
 import * as CK from "./cakto.js";
 import { buscarLote, achadosHoje, tirarRestaurantesDaFila } from "./buscador.js";
 import * as Baileys from "@whiskeysockets/baileys";
@@ -680,7 +681,124 @@ function listaDominios() {
   if (!ds.length) return `Nenhum domínio ligado ainda. Para ligar:  dominio 19999999999 nomedaempresa.com.br${config.cloudflare?.token ? "" : `\n(antes, conecte a Cloudflare: mande "cloudflare")`}`;
   return "Domínios:\n" + ds.map(([dom, d]) => d.no_ar
     ? `✅ https://${dom} → ${d.nome} (no ar desde ${new Date(d.no_ar).toLocaleDateString("pt-BR")})`
-    : `⏳ ${dom} → ${d.nome}: esperando trocar os servidores DNS no registro.br para:\n${textoNS(d.ns || [])}${d.erro ? `\n   ⚠️ ${d.erro}` : ""}`).join("\n");
+    : d.hostinger
+      ? `⏳ ${dom} → ${d.nome}: comprado na Hostinger, ${!d.zona ? "esperando o registro" : !d.hostinger.ns_ok ? "apontando para a Cloudflare" : "esperando a Cloudflare confirmar"}${d.erro ? `\n   ⚠️ ${d.erro}` : ""}`
+      : `⏳ ${dom} → ${d.nome}: esperando trocar os servidores DNS no registro.br para:\n${textoNS(d.ns || [])}${d.erro ? `\n   ⚠️ ${d.erro}` : ""}`).join("\n");
+}
+
+// ---------- compra de domínio pela Hostinger (com o seu "sim" antes) ----------
+async function trocarChaveHostinger(token) {
+  token = String(token || "").trim();
+  if (!token) return `Mande assim:  hostinger SUA-CHAVE\n\n${HG.PASSOS_HOSTINGER}`;
+  if (!/^\S{20,}$/.test(token)) return "Isso não parece uma chave da Hostinger (é um texto comprido). Copie a chave inteira e mande de novo:  hostinger SUA-CHAVE";
+  const t = await HG.testarChave(token);
+  if (!t.ok) return `❌ Essa chave não serve: ${t.motivo}.\n\n${HG.PASSOS_HOSTINGER}`;
+  salvarNoConfig("hostinger", { ...(config.hostinger || {}), token }, ".antes-hostinger");
+  E.log("Hostinger: chave conferida e salva.");
+  return (
+    `✅ Chave da Hostinger conferida e salva.\n` +
+    (t.temCartao ? `Forma de pagamento padrão: ${t.cartao}.\n` : `⚠️ Não achei forma de pagamento padrão. Salve um cartão em https://hpanel.hostinger.com/billing/payment-methods antes de comprar.\n`) +
+    (config.cloudflare?.token ? "" : `⚠️ Falta conectar a Cloudflare (é ela que liga o domínio ao site). Mande:  cloudflare\n`) +
+    `Para comprar:  comprar 19999999999 nomedaempresa.com.br\nPor segurança, apague a mensagem em que você mandou a chave.`
+  );
+}
+
+const dinheiro = (v, moeda) => /BRL/i.test(moeda) ? `R$ ${v.toFixed(2).replace(".", ",")}` : `${v.toFixed(2)} ${moeda}`;
+
+async function pedirCompra(partes) {
+  if (!config.hostinger?.token) return `Para comprar domínios sozinho, o bot precisa da chave da Hostinger.\n\n${HG.PASSOS_HOSTINGER}`;
+  if (!config.cloudflare?.token) return `Antes de comprar, conecte a Cloudflare (é ela que liga o domínio ao site, de graça).\n\n${CF.PASSOS_CF}`;
+  partes = partes.filter((p) => !/^dom[ií]nio$/i.test(p));
+  const domBruto = partes.find((p) => p.includes("."));
+  const dom = CF.limparDominio(domBruto);
+  const alvo = partes.filter((p) => p !== domBruto).join("");
+  if (!dom || !alvo) return "Mande assim:  comprar 19999999999 nomedaempresa.com.br\n(o número do cliente e o domínio que você quer comprar para ele)";
+  const s = siteDoAlvo(alvo);
+  if (!s) return `Não achei o cliente ${alvo}. Confira o número (ou mande o nome do site, o final do link depois de /s/).`;
+  if (s.semSite) return `${s.nome} ainda não tem site montado. Quando o site estiver pronto, mande de novo.`;
+  const est = E.estadoAtual();
+  if (est.dominios?.[dom]) return `${dom} já está na sua lista (mande "dominios" para ver).`;
+  const q = await HG.consultar(config, dom);
+  if (!q.livre) return `❌ ${dom} não está livre para compra${q.restricao ? ` (${q.restricao})` : ""}. Tente outro nome.`;
+  const limite = HG.limiteDe(config, q.moeda);
+  if (q.premium) return `❌ ${dom} é um domínio "premium" (mais caro que o normal): ${dinheiro(q.preco, q.moeda)}. Por segurança o bot não compra esse. Tente outro nome.`;
+  if (q.preco > limite) return `❌ ${dom} custa ${dinheiro(q.preco, q.moeda)} no 1º ano, acima do seu limite de ${dinheiro(limite, q.moeda)}. O bot não comprou.`;
+  est.compra_pendente = { dominio: dom, slug: s.slug, nome: s.nome, item: q.item, preco: q.preco, renovacao: q.renovacao, moeda: q.moeda, em: new Date().toISOString() };
+  E.salvar();
+  return (
+    `🛒 ${dom} está livre!\n` +
+    `Preço: ${dinheiro(q.preco, q.moeda)} pelo 1º ano${q.renovacao && q.renovacao !== q.preco ? ` (a renovação depois custa ${dinheiro(q.renovacao, q.moeda)}/ano)` : ""}, no cartão padrão da Hostinger.\n` +
+    `Site: ${s.nome}${q.restricao ? `\nRegra deste tipo de domínio: ${q.restricao}` : ""}\n\n` +
+    `Confirma a compra? Responda  sim  (ou  não). Vale por 30 minutos.`
+  );
+}
+
+async function confirmarCompra(sim) {
+  const est = E.estadoAtual();
+  const p = est.compra_pendente;
+  if (!p || Date.now() - new Date(p.em).getTime() > 30 * 60_000) {
+    if (p) { delete est.compra_pendente; E.salvar(); }
+    return sim ? 'Não tem nenhuma compra esperando confirmação. Para comprar:  comprar 19999999999 nomedaempresa.com.br' : null;
+  }
+  delete est.compra_pendente;
+  E.salvar();
+  if (!sim) return `Ok, não comprei ${p.dominio}.`;
+  const r = await HG.comprar(config, p.dominio, p.item);
+  est.dominios ??= {};
+  est.dominios[p.dominio] = { slug: p.slug, nome: p.nome, em: new Date().toISOString(), hostinger: { comprado_em: new Date().toISOString(), pedido: r.pedido ?? null, preco: p.preco, moeda: p.moeda } };
+  E.salvar();
+  E.log(`Hostinger: comprado ${p.dominio} (${dinheiro(p.preco, p.moeda)}) para o site ${p.slug}${r.pagamentoPendente ? " (pagamento ainda processando)" : ""}.`);
+  acordarDominios();
+  return (
+    `✅ Compra feita: ${p.dominio} (${dinheiro(p.preco, p.moeda)}, 1 ano).\n` +
+    (r.pagamentoPendente ? `A Hostinger ainda está processando o pagamento. Se não registrar sozinho, abra https://hpanel.hostinger.com/domains e termine o registro lá.\n` : "") +
+    `Agora eu faço o resto sozinho: espero o registro, aponto o domínio para a Cloudflare e ligo ao site de ${p.nome}. Te aviso quando estiver no ar (costuma levar de 30 minutos a algumas horas).\n` +
+    `Obs.: a Hostinger costuma deixar a renovação automática ligada. Se quiser só 1 ano, desligue em https://hpanel.hostinger.com/domains. 30 dias antes de vencer eu te aviso.`
+  );
+}
+
+// passos de um domínio comprado na Hostinger: registro -> zona na Cloudflare -> servidores DNS
+async function avancarHostinger(dom, d) {
+  if (!d.zona) {
+    const s = await HG.situacao(config, dom);
+    if (s.estado !== "registrado") {
+      const horas = (Date.now() - new Date(d.em).getTime()) / 3_600_000;
+      if (horas > 3 && !d.lembrado_registro) {
+        d.lembrado_registro = true;
+        E.salvar();
+        const v = s.verificacao ? ` A Hostinger pede: ${JSON.stringify(s.verificacao).slice(0, 200)}` : "";
+        await avisarDono(`⏳ ${dom} ainda não foi registrado pela Hostinger (situação: ${s.status || s.estado}).${v}\nConfira em https://hpanel.hostinger.com/domains (às vezes ela pede para confirmar um e-mail ou um código por SMS).`).catch(() => {});
+      }
+      return false;
+    }
+    d.vence = s.vence || d.vence;
+    const z = await CF.prepararZona(config, dom);
+    d.zona = z.id;
+    d.ns = z.ns;
+    E.salvar();
+    await CF.publicarWorker(config, CF.mapaDe(E.estadoAtual().dominios));
+  }
+  if (!d.hostinger.ns_ok) {
+    await HG.trocarNameservers(config, dom, d.ns);
+    d.hostinger.ns_ok = new Date().toISOString();
+    E.salvar();
+    E.log(`Hostinger: servidores DNS de ${dom} apontados para a Cloudflare.`);
+    await CF.pedirChecagem(config, d.zona);
+  }
+  return true;
+}
+
+// 30 dias antes de vencer, avisa (uma vez por domínio e vencimento)
+async function avisarVencimentos() {
+  const est = E.estadoAtual();
+  for (const [dom, d] of Object.entries(est.dominios || {})) {
+    if (!d.vence) continue;
+    const dias = Math.ceil((new Date(d.vence).getTime() - Date.now()) / 86_400_000);
+    if (dias > 30 || dias < -40 || d.avisado_vence === d.vence) continue;
+    d.avisado_vence = d.vence;
+    E.salvar();
+    await avisarDono(`📅 O domínio ${dom} (${d.nome}) vence em ${new Date(d.vence).toLocaleDateString("pt-BR")}${dias > 0 ? ` (daqui ${dias} dias)` : " (já venceu)"}. Cobre a renovação do cliente ou renove em https://hpanel.hostinger.com/domains. Se não renovar, o site sai do ar nesse endereço (continua no link do GitHub).`).catch(() => {});
+  }
 }
 
 // a cada 10 minutos confere os domínios que estão esperando o registro.br
@@ -692,11 +810,14 @@ async function vigiarDominios() {
   try {
     while (true) {
       const est = E.estadoAtual();
-      const pend = Object.entries(est.dominios || {}).filter(([, d]) => !d.no_ar && d.zona);
-      if (!pend.length || !config.cloudflare?.token) break;
+      if (voltas % 144 === 0) await avisarVencimentos().catch((e) => E.log("Erro ao checar vencimentos:", e.message));
+      const pend = Object.entries(est.dominios || {}).filter(([, d]) => !d.no_ar && (d.zona || d.hostinger));
+      if (!config.cloudflare?.token || (!pend.length && !Object.values(est.dominios || {}).some((d) => d.vence))) break;
       voltas++;
       for (const [dom, d] of pend) {
         try {
+          if (d.hostinger && config.hostinger?.token && !(await avancarHostinger(dom, d))) continue;
+          if (!d.zona) continue;
           if (voltas % 6 === 0) await CF.pedirChecagem(config, d.zona);
           const z = await CF.statusZona(config, d.zona);
           if (z.status !== "active") {
@@ -704,7 +825,9 @@ async function vigiarDominios() {
             if (horas > 24 && !d.lembrado) {
               d.lembrado = true;
               E.salvar();
-              await avisarDono(`⏳ O domínio ${dom} (${d.nome}) ainda não foi confirmado. Confira no registro.br se os servidores DNS são estes:\n${textoNS(z.ns.length ? z.ns : d.ns || [])}`).catch(() => {});
+              await avisarDono(d.hostinger
+                ? `⏳ O domínio ${dom} (${d.nome}) ainda não foi confirmado pela Cloudflare. Já apontei os servidores DNS na Hostinger; às vezes leva até 48 horas. Eu continuo conferindo.`
+                : `⏳ O domínio ${dom} (${d.nome}) ainda não foi confirmado. Confira no registro.br se os servidores DNS são estes:\n${textoNS(z.ns.length ? z.ns : d.ns || [])}`).catch(() => {});
             }
             continue;
           }
@@ -1310,12 +1433,14 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token|limite|cloudflare|dom[ií]nios?)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token|limite|cloudflare|dom[ií]nios?|hostinger|comprar|sim|n[ãa]o)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
 • github SUA-CHAVE → troca a chave do GitHub (eu confiro se ela grava antes de salvar). Só "github" mostra como criar a chave
 • cloudflare SUA-CHAVE → conecta a Cloudflare (grátis) para o bot ligar domínios sozinho. Só "cloudflare" mostra como criar a chave
 • dominio 19999999999 empresa.com.br → liga o domínio que o cliente registrou ao site dele (com https). O bot diz o que trocar no registro.br e avisa quando estiver no ar
+• hostinger SUA-CHAVE → conecta a Hostinger para o bot comprar domínios. Só "hostinger" mostra como criar a chave
+• comprar 19999999999 empresa.com.br → o bot confere se está livre e o preço, pede o seu "sim", compra 1 ano e liga ao site sozinho
 • dominios → lista os domínios e se já estão no ar
 • limite 50 → contatos novos por dia, já valendo hoje (sem a subida gradual)
 • resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
@@ -1395,6 +1520,16 @@ async function comandoDoDono(texto) {
 
   if (cmd === "github" || cmd === "token") return responderDono(await trocarTokenGithub(resto));
   if (cmd === "cloudflare") return responderDono(await trocarChaveCloudflare(resto));
+  if (cmd === "hostinger") return responderDono(await trocarChaveHostinger(resto));
+  if (cmd === "comprar") {
+    try { return responderDono(await pedirCompra(partes)); }
+    catch (e) { E.log("Erro no comando comprar:", e.message); return responderDono(`❌ Não consegui consultar o domínio: ${e.message}`); }
+  }
+  if (/^(sim|n[ãa]o)$/.test(cmd) && E.estadoAtual().compra_pendente) {
+    try { const t = await confirmarCompra(cmd === "sim"); if (t) return responderDono(t); return; }
+    catch (e) { E.log("Erro na compra do domínio:", e.message); return responderDono(`❌ A compra NÃO foi feita: ${e.message}
+Confira em https://hpanel.hostinger.com/domains e, se quiser, tente de novo.`); }
+  }
   if (/^dom[ií]nios$/.test(cmd)) return responderDono(listaDominios());
   if (/^dom[ií]nio$/.test(cmd)) {
     try { return responderDono(await comandoDominio(partes)); }
