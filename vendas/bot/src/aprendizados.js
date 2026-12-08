@@ -51,8 +51,8 @@ const Licao = z.object({
 });
 
 export async function aprenderComConversa(config, c, resultado) {
-  const conversa = c.historico.map((m) => `${m.de === "eu" ? "VENDEDOR" : "CLIENTE"}: ${m.texto}`).join("\n").slice(-6000);
-  if (c.historico.filter((m) => m.de === "cliente").length < 2) return; // conversa curta demais para ensinar algo
+  const conversa = c.historico.filter((m) => !m.auto).map((m) => `${m.de === "eu" ? "VENDEDOR" : "CLIENTE"}: ${m.texto}`).join("\n").slice(-6000);
+  if (c.historico.filter((m) => m.de === "cliente" && !m.auto).length < 2) return; // conversa curta demais para ensinar algo
   const { licoes } = await claudeJson(
     config,
     Licao,

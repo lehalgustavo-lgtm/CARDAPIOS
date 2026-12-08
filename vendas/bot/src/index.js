@@ -16,6 +16,7 @@ import { execFile, execFileSync } from "node:child_process";
 import os from "node:os";
 import path from "node:path";
 import * as E from "./estado.js";
+import { pareceAutomatica } from "./automatica.js";
 import { decidir, pareceOptout, ESTRUTURAS, ESTRUTURAS_VERSAO } from "./agente.js";
 import { aprenderComConversa, estudarUmTema, textoAprendizado, escolherAbertura } from "./aprendizados.js";
 import { atender, pareceConfirmacao } from "./atendimento.js";
@@ -1066,7 +1067,20 @@ async function aoReceber({ messages, type }) {
     }
 
     c.jid = c.jid ?? `${tel}@s.whatsapp.net`;
+    const respostaAntes = c.ultima_resposta;
+    const humanoAntes = c.historico.some((h) => h.de === "cliente" && !h.auto);
+    const nossaUltima = [...c.historico].reverse().find((h) => h.de === "eu");
+    const desdeNossa = nossaUltima ? Date.now() - new Date(nossaUltima.em).getTime() : Infinity;
     E.registrar(c, "cliente", texto);
+    // resposta automática do WhatsApp Business: não é a pessoa. Não responde, não comenta e espera a pessoa de verdade.
+    if (!["cliente", "humano", "optout"].includes(c.etapa) && !temMidia(m) && pareceAutomatica(texto, desdeNossa, humanoAntes)) {
+      c.historico[c.historico.length - 1].auto = true;
+      c.ultima_resposta = respostaAntes;
+      E.salvar();
+      E.log(`[${c.lead.nome}] mensagem automática da empresa (ignorada, espero a pessoa): ${texto.slice(0, 80)}`);
+      setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(5000, 40000));
+      continue;
+    }
     E.salvar();
     E.log(`[${c.lead.nome}] cliente: ${texto.slice(0, 80)}`);
     // marca como lida depois de alguns segundos, como uma pessoa faria
