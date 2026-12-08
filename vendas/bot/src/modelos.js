@@ -226,14 +226,13 @@ export function abordagemSite(config, lead, estrutura) {
   const temNota = /nota\s*\d/i.test(elogio);
   const comPrevia = Boolean(lead.demo);
   // o pedido de permissão (com prévia pronta, oferece a prévia)
-  // com prévia pronta, o link vai junto, encaixado no texto; sem prévia, pede permissão
-  const seuSite = pessoa ? "o seu site" : "o site de vocês";
-  const daEmpresa = pessoa ? "com o seu nome" : `da ${empresa}`;
+  // sem link na primeira mensagem: com prévia pronta, oferece a prévia; sem prévia, pede para explicar.
+  // O link vai quando a pessoa responder (ou no 1º follow-up).
   const pedir = comPrevia
     ? sorteio([
-        `Para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} na prática, já montei uma prévia do site ${daEmpresa}: ${lead.demo}\nDá uma olhada no celular e me diz o que achou?`,
-        `Por isso montei uma prévia de como ficaria ${seuSite}, já ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}: ${lead.demo}\nO que achou?`,
-        `Montei um exemplo de como ficaria ${seuSite}: ${lead.demo}\nAbre no celular e me diz: ficou com a ${pessoa ? "sua cara" : "cara de vocês"}?`,
+        `Inclusive já montei uma prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`} para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} como ficaria. Posso te mandar?`,
+        `Já deixei pronta uma prévia de como ficaria o ${pessoa ? "seu site" : "site de vocês"}. Faz sentido eu te mandar para dar uma olhada?`,
+        `Posso te mostrar em 2 minutos como ficaria? Já deixei uma prévia pronta ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}.`,
       ])
     : sorteio([
         `Posso te explicar em 2 minutos como um site simples transforma essas pesquisas em pedidos de orçamento no ${pessoa ? "seu WhatsApp" : "WhatsApp de vocês"}?`,
