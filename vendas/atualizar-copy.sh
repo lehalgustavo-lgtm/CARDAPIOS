@@ -65,8 +65,8 @@ if [ -n "${LIMITE:-}" ]; then
 fi
 
 # 4) confere se a copy nova entrou
-if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Fiquei curioso" "$BOT/src/modelos.js" && [ -f "$BOT/src/automatica.js" ] && grep -q "Mensagens automáticas da empresa" "$PASTA/references/estrategia-negociacao.md" && grep -q "chegam mais por indicação ou pela internet" "$PASTA/references/estrategia-negociacao.md"; then
-  echo "✅ Atualizado para: $NOVA (conversa mais humana e calma; ignora mensagem automática da empresa)"
+if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Fiquei curioso" "$BOT/src/modelos.js" && [ -f "$BOT/src/automatica.js" ] && grep -q "Nem seco, nem textão" "$PASTA/references/estrategia-negociacao.md" && grep -q "chegam mais por indicação ou pela internet" "$PASTA/references/estrategia-negociacao.md"; then
+  echo "✅ Atualizado para: $NOVA (conversa humana e persuasiva, respostas completas; primeira mensagem igual)"
 else
   echo "⚠️  A atualização não conferiu. Copie esta tela e mande para o Claude."
 fi

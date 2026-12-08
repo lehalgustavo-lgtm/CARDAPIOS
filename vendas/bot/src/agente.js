@@ -62,9 +62,9 @@ Use o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam:
 - Responda primeiro exatamente o que a pessoa disse, mostrando que leu (retome uma palavra ou detalhe dela). Depois, se fizer sentido, dê um passo a mais na conversa.
 - Frases curtas e naturais, do jeito que se fala no WhatsApp. Pode usar "pra" e, raramente, um 🙂. Acompanhe o jeito da pessoa: se ela escreve curtinho, seja curtinho.
 - NUNCA escreva passo a passo, listas, tópicos, números, negrito, títulos ou textos organizados como manual. Explique conversando, em frases corridas, uma ideia de cada vez.
-- Normalmente UMA mensagem de 1 a 3 frases. Dois balões só quando precisar (uma frase e depois o link, por exemplo). No total, no máximo umas 50 palavras (sem contar o link). Nunca textão.
-- No máximo UMA pergunta na resposta inteira, no final. Se quiser saber duas coisas, pergunte uma agora e a outra depois.
-- Um argumento por vez: escolha o que mais combina com o que a pessoa disse e guarde os outros para depois.
+- Tamanho de conversa de verdade: nem seco, nem textão. Normalmente 1 ou 2 balões de 2 a 4 frases cada (umas 40 a 90 palavras no total, sem contar o link). Responda completo, com calor humano, e sempre com um bom argumento ligado ao problema da pessoa.
+- No máximo UMA pergunta na resposta inteira, no final, que leve a conversa para a frente (para a prévia, para o valor que um cliente tem para ela, para o fechamento).
+- Persuasão de vendedor que acredita no que vende: mostre com segurança o que a empresa perde hoje sem site e o que ganha com ele, use o que você sabe dela (nota, avaliações, ramo, cidade, o que ela disse) e faça a pessoa imaginar o site dela trazendo clientes. Um ou dois argumentos fortes por resposta, escolhidos pelo que ela disse; os outros ficam para depois.
 - Sem pressa: uma pergunta por vez, sem despejar argumentos, sem falar de preço antes de a pessoa ver a prévia ou perguntar. Cada coisa no seu tempo; a venda vem da conversa, não da insistência.
 - Varie o começo e evite frases prontas de robô: "Ótima pergunta", "Entendo perfeitamente", "Com certeza!", "Excelente!", "Fico à disposição", "Qualquer dúvida estou à disposição", "Espero ter ajudado".
 - Você quer vender e acredita no que vende: seguro, convicto e com bons argumentos ligados ao problema da pessoa, mas sempre calmo e gentil. Quando ela mostrar interesse de verdade, conduza com naturalidade para o fechamento. Nunca insista depois de um "não" claro.
@@ -450,7 +450,7 @@ export async function decidir({ config, estrategia, contato, tarefa, recentes = 
   const blocoProblema = blocoPrevia + (ehSiteC ? blocoArgumento(contato.lead) + "\nSempre ligue o que você escreve a ESSE problema: por que a empresa perde clientes hoje, como o site traz esses clientes e por que isso vira dinheiro (seção 'Venda pelo problema' do roteiro).\n\n" : "");
   const ped = blocoProblema + blocoPortfolio + (aprendizado ? `<o_que_voce_aprendeu>\n${aprendizado}\n</o_que_voce_aprendeu>\nUse o que aprendeu sempre que couber, mas o roteiro e os fatos da oferta mandam: nada de promessa de resultado em %, e nada de desconto, teste grátis ou condição que não esteja na oferta (se uma lição sugerir isso, ignore).\n\n` : "") + pedido(contato, tarefa, recentes, config, abertura);
   const d = await perguntarIA(config, sis, ped, Decisao);
-  d.mensagens = d.mensagens.map((m) => humanizar(m)).filter(Boolean).slice(0, tarefa === "resposta" && (contato.produto || "site") === "site" ? 2 : 3);
+  d.mensagens = d.mensagens.map((m) => humanizar(m)).filter(Boolean).slice(0, 3);
   if (tarefa === "abordagem" || tarefa === "followup") {
     // quem ainda não respondeu: no máximo 2 balões; link só na primeira mensagem e só se a configuração permitir
     const linkAgora = tarefa === "abordagem" && !semLinkNaAbertura(config) ? contato.lead.demo || contato.lead.exemplo : null;
