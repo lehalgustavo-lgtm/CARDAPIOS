@@ -21,6 +21,7 @@ import { aprenderComConversa, estudarUmTema, textoAprendizado, escolherAbertura 
 import { atender, pareceConfirmacao } from "./atendimento.js";
 import { aplicar, validar } from "./cardapio.js";
 import * as GH from "./github.js";
+import * as CF from "./dominios.js";
 import * as CK from "./cakto.js";
 import { buscarLote, achadosHoje, tirarRestaurantesDaFila } from "./buscador.js";
 import * as Baileys from "@whiskeysockets/baileys";
@@ -578,6 +579,151 @@ async function trocarTokenGithub(token) {
   if (demosRodando) acordarDemos(); else vigiarDemos();
   return `✅ Chave do GitHub conferida (consegue gravar no ${repo.split("/")[1]}) e salva. Já voltei a montar as prévias de site${liberadas ? ` (${liberadas} empresa(s) da fila vão ganhar a prévia)` : ""}.\nPor segurança, apague a mensagem em que você mandou a chave.`;
 }
+
+// ---------- domínio próprio para o site do cliente (Cloudflare, automático) ----------
+function salvarNoConfig(chave, valor, sufixo) {
+  const arq = E.caminho("config.json");
+  const cfg = JSON.parse(fs.readFileSync(arq, "utf8"));
+  cfg[chave] = valor;
+  fs.copyFileSync(arq, arq + sufixo);
+  fs.writeFileSync(arq + ".tmp", JSON.stringify(cfg, null, 2));
+  fs.renameSync(arq + ".tmp", arq);
+  config[chave] = valor;
+}
+
+// Comando "cloudflare CHAVE": confere a chave e salva no config.json.
+async function trocarChaveCloudflare(token) {
+  token = String(token || "").trim();
+  if (!token) return `Mande assim:  cloudflare SUA-CHAVE\n\n${CF.PASSOS_CF}`;
+  if (!/^[A-Za-z0-9_-]{30,}$/.test(token)) return "Isso não parece uma chave da Cloudflare (é um texto comprido de letras e números). Copie a chave inteira e mande de novo:  cloudflare SUA-CHAVE";
+  const t = await CF.testarChave(token);
+  if (!t.ok) return `❌ Essa chave não serve: ${t.motivo}.\n\n${CF.PASSOS_CF}`;
+  salvarNoConfig("cloudflare", { ...(config.cloudflare || {}), token, conta_id: t.conta }, ".antes-cloudflare");
+  E.log(`Cloudflare: chave conferida e salva (conta "${t.nomeConta}").`);
+  const pend = Object.values(E.estadoAtual().dominios || {}).some((d) => !d.no_ar);
+  if (pend) acordarDominios();
+  return `✅ Chave da Cloudflare conferida (conta "${t.nomeConta}") e salva.\nAgora, para ligar um domínio ao site de um cliente, mande:  dominio 19999999999 nomedaempresa.com.br\nPor segurança, apague a mensagem em que você mandou a chave.`;
+}
+
+// acha o site (slug) pelo número do cliente ou pelo próprio nome do site
+function siteDoAlvo(alvo) {
+  const est = E.estadoAtual();
+  const cs = Object.values(est.contatos || {});
+  if (/[a-z]/i.test(alvo)) {
+    const s = alvo.toLowerCase().replace(/^.*\/s\//, "").replace(/\/.*$/, "");
+    const c = cs.find((x) => x.cliente?.slug === s);
+    return { slug: s, nome: c?.lead?.nome || s, contato: c };
+  }
+  const dig = E.soDigitos(alvo);
+  const c = dig.length >= 10 ? acharPorNumero(dig) : null;
+  if (!c) return null;
+  const slug = c.cliente?.slug || est.demos?.[E.soDigitos(c.telefone || c.jid)]?.slug;
+  return slug ? { slug, nome: c.lead?.nome || slug, contato: c } : { semSite: true, nome: c.lead?.nome };
+}
+
+const textoNS = (ns) => ns.map((n, i) => `   Servidor ${i + 1}: ${n}`).join("\n");
+
+async function ligarDominioNoAr(dom, d) {
+  for (const h of [dom, `www.${dom}`]) await CF.ligarEndereco(config, d.zona, h);
+  d.no_ar = new Date().toISOString();
+  delete d.erro;
+  const c = Object.values(E.estadoAtual().contatos || {}).find((x) => x.cliente?.slug === d.slug);
+  if (c?.cliente) c.cliente.dominio = dom;
+  E.salvar();
+  E.log(`Domínio ${dom} no ar (site ${d.slug}).`);
+}
+
+async function comandoDominio(partes) {
+  if (!config.cloudflare?.token) return `Para ligar domínios sozinho, o bot precisa da chave da Cloudflare (grátis).\n\n${CF.PASSOS_CF}`;
+  const est = E.estadoAtual();
+  est.dominios ??= {};
+  if (/^(apagar|remover|tirar|desligar)$/i.test(partes[0] || "")) {
+    const dom = CF.limparDominio(partes[1]);
+    if (!dom || !est.dominios[dom]) return `Não achei o domínio ${partes[1] || ""} na lista. Mande "dominios" para ver a lista.`;
+    delete est.dominios[dom];
+    E.salvar();
+    await CF.publicarWorker(config, CF.mapaDe(est.dominios));
+    return `✅ ${dom} desligado: ele não mostra mais o site. (O domínio continua registrado no registro.br e na Cloudflare.)`;
+  }
+  const domBruto = partes.find((p) => p.includes("."));
+  const dom = CF.limparDominio(domBruto);
+  const alvo = partes.filter((p) => p !== domBruto).join("");
+  if (!dom || !alvo) return "Mande assim:  dominio 19999999999 nomedaempresa.com.br\n(o número do cliente e o domínio que ele registrou. Também serve o nome do site no lugar do número)";
+  const s = siteDoAlvo(alvo);
+  if (!s) return `Não achei o cliente ${alvo}. Confira o número (ou mande o nome do site, o final do link depois de /s/).`;
+  if (s.semSite) return `${s.nome} ainda não tem site montado. Quando o site estiver pronto, mande de novo.`;
+  const z = await CF.prepararZona(config, dom);
+  est.dominios[dom] = { ...(est.dominios[dom] || {}), slug: s.slug, nome: s.nome, zona: z.id, ns: z.ns, em: est.dominios[dom]?.em || new Date().toISOString() };
+  delete est.dominios[dom].no_ar;
+  E.salvar();
+  await CF.publicarWorker(config, CF.mapaDe(est.dominios));
+  E.log(`Domínio ${dom} -> site ${s.slug} (zona ${z.status}).`);
+  if (z.status === "active") {
+    await ligarDominioNoAr(dom, est.dominios[dom]);
+    return `✅ Pronto! O site de ${s.nome} já está no ar em https://${dom} (e www.${dom}). O cadeado (https) pode levar uns 15 minutos para aparecer.`;
+  }
+  await CF.pedirChecagem(config, z.id);
+  acordarDominios();
+  return (
+    `✅ Preparei tudo na Cloudflare para ${dom} → site de ${s.nome}.\n\n` +
+    `Falta só 1 coisa (uns 2 minutos), no registro.br:\n` +
+    `1. Entre em https://registro.br e abra o domínio ${dom}\n` +
+    `2. Em "DNS", toque em "Alterar servidores DNS"\n` +
+    `3. Apague os que estiverem lá e coloque estes 2:\n${textoNS(z.ns)}\n` +
+    `4. Salve.\n\n` +
+    `Depois disso eu confiro sozinho a cada 10 minutos e te aviso quando o site estiver no ar (costuma levar de 30 minutos a algumas horas). Não precisa mandar mais nada.`
+  );
+}
+
+function listaDominios() {
+  const ds = Object.entries(E.estadoAtual().dominios || {});
+  if (!ds.length) return `Nenhum domínio ligado ainda. Para ligar:  dominio 19999999999 nomedaempresa.com.br${config.cloudflare?.token ? "" : `\n(antes, conecte a Cloudflare: mande "cloudflare")`}`;
+  return "Domínios:\n" + ds.map(([dom, d]) => d.no_ar
+    ? `✅ https://${dom} → ${d.nome} (no ar desde ${new Date(d.no_ar).toLocaleDateString("pt-BR")})`
+    : `⏳ ${dom} → ${d.nome}: esperando trocar os servidores DNS no registro.br para:\n${textoNS(d.ns || [])}${d.erro ? `\n   ⚠️ ${d.erro}` : ""}`).join("\n");
+}
+
+// a cada 10 minutos confere os domínios que estão esperando o registro.br
+let dominiosRodando = false, acordarDominios = () => {};
+async function vigiarDominios() {
+  if (dominiosRodando) return acordarDominios();
+  dominiosRodando = true;
+  let voltas = 0;
+  try {
+    while (true) {
+      const est = E.estadoAtual();
+      const pend = Object.entries(est.dominios || {}).filter(([, d]) => !d.no_ar && d.zona);
+      if (!pend.length || !config.cloudflare?.token) break;
+      voltas++;
+      for (const [dom, d] of pend) {
+        try {
+          if (voltas % 6 === 0) await CF.pedirChecagem(config, d.zona);
+          const z = await CF.statusZona(config, d.zona);
+          if (z.status !== "active") {
+            const horas = (Date.now() - new Date(d.em).getTime()) / 3_600_000;
+            if (horas > 24 && !d.lembrado) {
+              d.lembrado = true;
+              E.salvar();
+              await avisarDono(`⏳ O domínio ${dom} (${d.nome}) ainda não foi confirmado. Confira no registro.br se os servidores DNS são estes:\n${textoNS(z.ns.length ? z.ns : d.ns || [])}`).catch(() => {});
+            }
+            continue;
+          }
+          await ligarDominioNoAr(dom, d);
+          await avisarDono(`🌐 O site de ${d.nome} está no ar em https://${dom} (e www.${dom}). O cadeado (https) pode levar uns 15 minutos para aparecer.`).catch(() => {});
+        } catch (e) {
+          d.erro = e.message.slice(0, 160);
+          E.salvar();
+          E.log(`Domínio ${dom}: ${e.message}`);
+        }
+      }
+      await new Promise((ok) => { const t = setTimeout(ok, 10 * 60_000); acordarDominios = () => { clearTimeout(t); ok(); }; });
+    }
+  } finally {
+    dominiosRodando = false;
+    acordarDominios = () => { vigiarDominios(); };
+  }
+}
+acordarDominios = () => { vigiarDominios(); };
 
 // ---------- aprendizado: lições de cada conversa e estudo diário ----------
 let filaAprender = Promise.resolve();
@@ -1164,10 +1310,13 @@ async function autoAtualizar() {
 }
 
 // ---------- seus comandos ----------
-const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token|limite)\b/i;
+const COMANDO = /^\s*(pago|paga|pagou|voltar|parar|ajuda|comandos|status|situa[çc][ãa]o|atualizar|mais|resetar|reset|zerar|github|token|limite|cloudflare|dom[ií]nios?)\b/i;
 const AJUDA = `Comandos (mande para este número):
 • status → o que o bot está fazendo agora e, se não estiver mandando mensagens, o motivo
 • github SUA-CHAVE → troca a chave do GitHub (eu confiro se ela grava antes de salvar). Só "github" mostra como criar a chave
+• cloudflare SUA-CHAVE → conecta a Cloudflare (grátis) para o bot ligar domínios sozinho. Só "cloudflare" mostra como criar a chave
+• dominio 19999999999 empresa.com.br → liga o domínio que o cliente registrou ao site dele (com https). O bot diz o que trocar no registro.br e avisa quando estiver no ar
+• dominios → lista os domínios e se já estão no ar
 • limite 50 → contatos novos por dia, já valendo hoje (sem a subida gradual)
 • resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
 • mais 50 20 → hoje o bot busca mais 50 empresas e aborda mais 20, além do normal (os números você escolhe)
@@ -1245,6 +1394,12 @@ async function comandoDoDono(texto) {
   }
 
   if (cmd === "github" || cmd === "token") return responderDono(await trocarTokenGithub(resto));
+  if (cmd === "cloudflare") return responderDono(await trocarChaveCloudflare(resto));
+  if (/^dom[ií]nios$/.test(cmd)) return responderDono(listaDominios());
+  if (/^dom[ií]nio$/.test(cmd)) {
+    try { return responderDono(await comandoDominio(partes)); }
+    catch (e) { E.log("Erro no comando dominio:", e.message); return responderDono(`❌ Não consegui ligar o domínio: ${e.message}`); }
+  }
 
   if (cmd === "resetar" || cmd === "reset" || cmd === "zerar") return responderDono(resetarHoje(partes.some((p) => /pausa|liberar/i.test(p))));
 
@@ -1666,7 +1821,7 @@ async function conectar() {
       }
       agendador();
       if (!vigiaIniciada) {
-        vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); vigiarEstudo();
+        vigiaIniciada = true; vigiarPagamentos(); vigiarBusca(); vigiarDemos(); vigiarEstudo(); vigiarDominios();
         setTimeout(() => avisarDono(`✅ Bot ligado (versão ${VERSAO}). Mande "status" a qualquer hora para ver o que ele está fazendo.`).catch(() => {}), 20_000);
       }
     }

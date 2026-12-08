@@ -65,8 +65,8 @@ if [ -n "${LIMITE:-}" ]; then
 fi
 
 # 4) confere se a copy nova entrou
-if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Fiquei curioso" "$BOT/src/modelos.js" && grep -q "chegam mais por indicação ou pela internet" "$PASTA/references/estrategia-negociacao.md"; then
-  echo "✅ Atualizado para: $NOVA (copy nova: "indicação ou internet?" + rascunho do site, sem frase de saída)"
+if [ "$(cat "$PASTA/VERSAO.txt" 2>/dev/null)" = "$NOVA" ] && grep -q "Fiquei curioso" "$BOT/src/modelos.js" && [ -f "$BOT/src/dominios.js" ] && grep -q "chegam mais por indicação ou pela internet" "$PASTA/references/estrategia-negociacao.md"; then
+  echo "✅ Atualizado para: $NOVA (com os comandos de domínio: cloudflare, dominio, dominios)"
 else
   echo "⚠️  A atualização não conferiu. Copie esta tela e mande para o Claude."
 fi
