@@ -1,0 +1,105 @@
+{
+  "slug": "auto-eletrica-dw-joinville",
+  "demo": true,
+  "nome": "Auto Elétrica DW",
+  "nicho": "Oficina mecânica",
+  "cidade": "Joinville/SC",
+  "cor": "#374151",
+  "titulo": "Seu carro em boas mãos",
+  "subtitulo": "Manutenção e reparos com transparência. Peça seu orçamento pelo WhatsApp.",
+  "sobre_titulo": "Conheça Auto Elétrica DW",
+  "sobre": "Atendemos em Joinville (América) com dedicação e cuidado em cada atendimento.\nAqui você encontra revisão, troca de óleo, freios e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Revisão",
+      "descricao": "Manutenção preventiva completa."
+    },
+    {
+      "nome": "Troca de óleo",
+      "descricao": "Óleo e filtros certos para o seu carro."
+    },
+    {
+      "nome": "Freios",
+      "descricao": "Pastilhas, discos e fluido."
+    },
+    {
+      "nome": "Suspensão",
+      "descricao": "Amortecedores, molas e alinhamento."
+    },
+    {
+      "nome": "Injeção eletrônica",
+      "descricao": "Diagnóstico e reparo."
+    },
+    {
+      "nome": "Orçamento",
+      "descricao": "Sem compromisso, antes de qualquer serviço."
+    }
+  ],
+  "estilo": "forte",
+  "passos": [
+    {
+      "titulo": "Conte o que precisa",
+      "texto": "Chame no WhatsApp e explique o que você precisa."
+    },
+    {
+      "titulo": "Receba o orçamento",
+      "texto": "Sem compromisso: você sabe o valor antes de decidir."
+    },
+    {
+      "titulo": "Pode deixar com a gente",
+      "texto": "Combinado o serviço, cuidamos de tudo com atenção."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Fácil de encontrar",
+      "texto": "Veja o endereço e o caminho no mapa."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para pedir um orçamento?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Joinville?",
+      "resposta": "Sim. Estamos em Joinville (América). Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: revisão, troca de óleo, freios, suspensão. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Pedir orçamento",
+  "whatsapp": "5547996091316",
+  "instagram": "instagram.com/dwautoeletrica",
+  "endereco": "Rua Max Colin, 1856, América",
+  "nota_google": "",
+  "avaliacoes": "424942",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
