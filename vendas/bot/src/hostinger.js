@@ -96,3 +96,21 @@ export async function trocarNameservers(config, dominio, ns) {
   if (ns4) corpo.ns4 = ns4;
   await api(config.hostinger.token, "PUT", `/api/domains/v1/portfolio/${encodeURIComponent(dominio)}/nameservers`, corpo);
 }
+
+// Assinaturas (cada domínio comprado vira uma). Usado para desligar a renovação automática.
+export async function assinaturas(config) {
+  const { dados } = await api(config.hostinger.token, "GET", "/api/billing/v1/subscriptions");
+  return Array.isArray(dados) ? dados : [];
+}
+
+// Acha a assinatura do domínio: pelo nome, ou a que apareceu depois da compra (não estava na lista de antes)
+export function assinaturaDo(lista, dominio, idsAntes = []) {
+  const dom = dominio.toLowerCase();
+  return lista.find((s) => String(s.name || "").toLowerCase().includes(dom))
+    || lista.filter((s) => !idsAntes.includes(String(s.id)) && /domain|dom[ií]nio/i.test(String(s.name || ""))).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0]
+    || null;
+}
+
+export async function desligarRenovacao(config, id) {
+  await api(config.hostinger.token, "DELETE", `/api/billing/v1/subscriptions/${encodeURIComponent(id)}/auto-renewal/disable`);
+}

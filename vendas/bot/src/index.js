@@ -743,22 +743,49 @@ async function confirmarCompra(sim) {
   delete est.compra_pendente;
   E.salvar();
   if (!sim) return `Ok, não comprei ${p.dominio}.`;
+  const idsAntes = (await HG.assinaturas(config).catch(() => [])).map((x) => String(x.id));
   const r = await HG.comprar(config, p.dominio, p.item);
   est.dominios ??= {};
-  est.dominios[p.dominio] = { slug: p.slug, nome: p.nome, em: new Date().toISOString(), hostinger: { comprado_em: new Date().toISOString(), pedido: r.pedido ?? null, preco: p.preco, moeda: p.moeda } };
+  est.dominios[p.dominio] = { slug: p.slug, nome: p.nome, em: new Date().toISOString(), hostinger: { comprado_em: new Date().toISOString(), pedido: r.pedido ?? null, preco: p.preco, moeda: p.moeda, ids_antes: idsAntes } };
   E.salvar();
+  const renovOff = await desligarRenovacaoDe(p.dominio, est.dominios[p.dominio]).catch(() => false);
+  if (!renovOff) { est.dominios[p.dominio].hostinger.avisar_renovacao = true; E.salvar(); }
   E.log(`Hostinger: comprado ${p.dominio} (${dinheiro(p.preco, p.moeda)}) para o site ${p.slug}${r.pagamentoPendente ? " (pagamento ainda processando)" : ""}.`);
   acordarDominios();
   return (
     `✅ Compra feita: ${p.dominio} (${dinheiro(p.preco, p.moeda)}, 1 ano).\n` +
     (r.pagamentoPendente ? `A Hostinger ainda está processando o pagamento. Se não registrar sozinho, abra https://hpanel.hostinger.com/domains e termine o registro lá.\n` : "") +
     `Agora eu faço o resto sozinho: espero o registro, aponto o domínio para a Cloudflare e ligo ao site de ${p.nome}. Te aviso quando estiver no ar (costuma levar de 30 minutos a algumas horas).\n` +
-    `Obs.: a Hostinger costuma deixar a renovação automática ligada. Se quiser só 1 ano, desligue em https://hpanel.hostinger.com/domains. 30 dias antes de vencer eu te aviso.`
+    (renovOff ? `🔒 Renovação automática DESLIGADA: depois de 1 ano a Hostinger não cobra de novo.` : `🔒 Vou desligar a renovação automática assim que a Hostinger criar a assinatura (te aviso). Depois de 1 ano ela não cobra de novo.`) +
+    ` 30 dias antes de vencer eu te aviso, caso o cliente queira pagar mais um ano.`
   );
+}
+
+// desliga a renovação automática do domínio (só 1 ano). Devolve true se já está desligada.
+async function desligarRenovacaoDe(dom, d) {
+  if (d.hostinger.renovacao_off) return true;
+  const a = HG.assinaturaDo(await HG.assinaturas(config), dom, d.hostinger.ids_antes || []);
+  if (!a) return false;
+  if (a.is_auto_renewed !== false) await HG.desligarRenovacao(config, a.id);
+  d.hostinger.assinatura = String(a.id);
+  d.hostinger.renovacao_off = new Date().toISOString();
+  if (a.expires_at) d.vence = a.expires_at;
+  E.salvar();
+  E.log(`Hostinger: renovação automática de ${dom} desligada (assinatura ${a.id}).`);
+  return true;
 }
 
 // passos de um domínio comprado na Hostinger: registro -> zona na Cloudflare -> servidores DNS
 async function avancarHostinger(dom, d) {
+  if (!d.hostinger.renovacao_off) {
+    const ok = await desligarRenovacaoDe(dom, d).catch((e) => { E.log(`Hostinger: não consegui desligar a renovação de ${dom}: ${e.message}`); return false; });
+    if (ok && d.hostinger.avisar_renovacao) { delete d.hostinger.avisar_renovacao; E.salvar(); await avisarDono(`🔒 Renovação automática de ${dom} desligada: depois de 1 ano a Hostinger não cobra de novo.`).catch(() => {}); }
+    if (!ok && !d.hostinger.lembrado_renovacao && Date.now() - new Date(d.em).getTime() > 6 * 3_600_000) {
+      d.hostinger.lembrado_renovacao = true;
+      E.salvar();
+      await avisarDono(`⚠️ Não consegui desligar sozinho a renovação automática de ${dom}. Desligue em https://hpanel.hostinger.com/billing/subscriptions (procure o domínio e toque em "Desativar renovação automática"), senão ela cobra de novo daqui 1 ano.`).catch(() => {});
+    }
+  }
   if (!d.zona) {
     const s = await HG.situacao(config, dom);
     if (s.estado !== "registrado") {
@@ -797,7 +824,7 @@ async function avisarVencimentos() {
     if (dias > 30 || dias < -40 || d.avisado_vence === d.vence) continue;
     d.avisado_vence = d.vence;
     E.salvar();
-    await avisarDono(`📅 O domínio ${dom} (${d.nome}) vence em ${new Date(d.vence).toLocaleDateString("pt-BR")}${dias > 0 ? ` (daqui ${dias} dias)` : " (já venceu)"}. Cobre a renovação do cliente ou renove em https://hpanel.hostinger.com/domains. Se não renovar, o site sai do ar nesse endereço (continua no link do GitHub).`).catch(() => {});
+    await avisarDono(`📅 O domínio ${dom} (${d.nome}) vence em ${new Date(d.vence).toLocaleDateString("pt-BR")}${dias > 0 ? ` (daqui ${dias} dias)` : " (já venceu)"}. ${d.hostinger ? "A renovação automática está desligada: se não fizer nada, ele NÃO renova e o site sai do ar nesse endereço (continua no link do GitHub). Se o cliente quiser pagar mais um ano, renove em https://hpanel.hostinger.com/domains." : "Se não renovar, o site sai do ar nesse endereço (continua no link do GitHub)."}`).catch(() => {});
   }
 }
 
@@ -811,13 +838,13 @@ async function vigiarDominios() {
     while (true) {
       const est = E.estadoAtual();
       if (voltas % 144 === 0) await avisarVencimentos().catch((e) => E.log("Erro ao checar vencimentos:", e.message));
-      const pend = Object.entries(est.dominios || {}).filter(([, d]) => !d.no_ar && (d.zona || d.hostinger));
+      const pend = Object.entries(est.dominios || {}).filter(([, d]) => (!d.no_ar && (d.zona || d.hostinger)) || (d.hostinger && !d.hostinger.renovacao_off));
       if (!config.cloudflare?.token || (!pend.length && !Object.values(est.dominios || {}).some((d) => d.vence))) break;
       voltas++;
       for (const [dom, d] of pend) {
         try {
           if (d.hostinger && config.hostinger?.token && !(await avancarHostinger(dom, d))) continue;
-          if (!d.zona) continue;
+          if (!d.zona || d.no_ar) continue;
           if (voltas % 6 === 0) await CF.pedirChecagem(config, d.zona);
           const z = await CF.statusZona(config, d.zona);
           if (z.status !== "active") {
@@ -1440,7 +1467,7 @@ const AJUDA = `Comandos (mande para este número):
 • cloudflare SUA-CHAVE → conecta a Cloudflare (grátis) para o bot ligar domínios sozinho. Só "cloudflare" mostra como criar a chave
 • dominio 19999999999 empresa.com.br → liga o domínio que o cliente registrou ao site dele (com https). O bot diz o que trocar no registro.br e avisa quando estiver no ar
 • hostinger SUA-CHAVE → conecta a Hostinger para o bot comprar domínios. Só "hostinger" mostra como criar a chave
-• comprar 19999999999 empresa.com.br → o bot confere se está livre e o preço, pede o seu "sim", compra 1 ano e liga ao site sozinho
+• comprar 19999999999 empresa.com.br → o bot confere se está livre e o preço, pede o seu "sim", compra só 1 ano (sem renovação automática) e liga ao site sozinho
 • dominios → lista os domínios e se já estão no ar
 • limite 50 → contatos novos por dia, já valendo hoje (sem a subida gradual)
 • resetar → zera as buscas e os envios de hoje: os limites diários voltam do zero ("resetar pausa" também tira a pausa de proteção, se houver)
