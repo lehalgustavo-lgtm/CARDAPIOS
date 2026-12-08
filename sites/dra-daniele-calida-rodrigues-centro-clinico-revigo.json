@@ -1,0 +1,105 @@
+{
+  "slug": "dra-daniele-calida-rodrigues-centro-clinico-revigo",
+  "demo": true,
+  "nome": "Dra. Daniele Cálida Rodrigues (Centro Clínico Revigori)",
+  "nicho": "Dentista",
+  "cidade": "Santarém/PA",
+  "cor": "#0e7490",
+  "titulo": "Seu sorriso em boas mãos",
+  "subtitulo": "Atendimento odontológico com cuidado, conforto e atenção. Agende sua consulta pelo WhatsApp.",
+  "sobre_titulo": "Conheça a gente",
+  "sobre": "Atendemos em Santarém (Prainha) com dedicação e cuidado em cada atendimento.\nAqui você encontra consulta e avaliação, limpeza, restaurações e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Consulta e avaliação",
+      "descricao": "Diagnóstico completo e plano de tratamento."
+    },
+    {
+      "nome": "Limpeza",
+      "descricao": "Prevenção para manter a saúde bucal em dia."
+    },
+    {
+      "nome": "Restaurações",
+      "descricao": "Tratamento de cáries com materiais estéticos."
+    },
+    {
+      "nome": "Clareamento",
+      "descricao": "Um sorriso mais branco e natural."
+    },
+    {
+      "nome": "Ortodontia",
+      "descricao": "Correção do alinhamento dos dentes."
+    },
+    {
+      "nome": "Próteses e implantes",
+      "descricao": "Reabilitação para voltar a sorrir."
+    }
+  ],
+  "estilo": "moderno",
+  "passos": [
+    {
+      "titulo": "Chame no WhatsApp",
+      "texto": "Clique no botão e fale direto com a gente."
+    },
+    {
+      "titulo": "Escolha o melhor horário",
+      "texto": "Combinamos juntos o dia e o horário que ficam bons para você."
+    },
+    {
+      "titulo": "É só vir",
+      "texto": "Atendimento com hora marcada e toda a atenção para você."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Fácil de encontrar",
+      "texto": "Veja o endereço e o caminho no mapa."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para agendar?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Santarém?",
+      "resposta": "Sim. Estamos em Santarém (Prainha). Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: consulta e avaliação, limpeza, restaurações, clareamento. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Agendar consulta",
+  "whatsapp": "5593991900025",
+  "instagram": "https://www.instagram.com/revigoricentroclinico",
+  "endereco": "Av. Presidente Vargas, 2086 - Prainha",
+  "nota_google": "5,0",
+  "avaliacoes": "85",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
