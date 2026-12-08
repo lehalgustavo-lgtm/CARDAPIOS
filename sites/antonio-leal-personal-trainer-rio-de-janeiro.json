@@ -1,0 +1,105 @@
+{
+  "slug": "antonio-leal-personal-trainer-rio-de-janeiro",
+  "demo": true,
+  "nome": "Antonio Leal - Personal Trainer",
+  "nicho": "Personal trainer",
+  "cidade": "Rio de Janeiro/RJ",
+  "cor": "#c2410c",
+  "titulo": "Seu treino, do seu jeito",
+  "subtitulo": "Treinos personalizados para você chegar no seu objetivo com segurança.",
+  "sobre_titulo": "Conheça Antonio Leal - Personal Trainer",
+  "sobre": "Atendemos em Rio de Janeiro (Recreio dos Bandeirantes) com dedicação e cuidado em cada atendimento.\nAqui você encontra treino personalizado, emagrecimento, hipertrofia e muito mais. Fale com a gente pelo WhatsApp e tire suas dúvidas.",
+  "servicos": [
+    {
+      "nome": "Treino personalizado",
+      "descricao": "Planejado para o seu objetivo."
+    },
+    {
+      "nome": "Emagrecimento",
+      "descricao": "Treino e acompanhamento."
+    },
+    {
+      "nome": "Hipertrofia",
+      "descricao": "Ganho de massa com técnica."
+    },
+    {
+      "nome": "Treino em casa",
+      "descricao": "Sem precisar de academia."
+    },
+    {
+      "nome": "Consultoria online",
+      "descricao": "Treino e acompanhamento a distância."
+    },
+    {
+      "nome": "Avaliação",
+      "descricao": "Ponto de partida do seu plano."
+    }
+  ],
+  "estilo": "forte",
+  "passos": [
+    {
+      "titulo": "Chame no WhatsApp",
+      "texto": "Clique no botão e fale direto com a gente."
+    },
+    {
+      "titulo": "Escolha o melhor horário",
+      "texto": "Combinamos juntos o dia e o horário que ficam bons para você."
+    },
+    {
+      "titulo": "É só vir",
+      "texto": "Atendimento com hora marcada e toda a atenção para você."
+    }
+  ],
+  "diferenciais": [
+    {
+      "titulo": "Atendimento pelo WhatsApp",
+      "texto": "Tire suas dúvidas e fale com a gente na hora."
+    },
+    {
+      "titulo": "Atendimento personalizado",
+      "texto": "Cada cliente é atendido com atenção."
+    },
+    {
+      "titulo": "Compromisso com a qualidade",
+      "texto": "Cuidado em cada detalhe do que fazemos."
+    },
+    {
+      "titulo": "Fácil de encontrar",
+      "texto": "Veja o endereço e o caminho no mapa."
+    }
+  ],
+  "faq": [
+    {
+      "pergunta": "Como faço para pedir um orçamento?",
+      "resposta": "É só chamar no WhatsApp pelo botão desta página. Respondemos o mais rápido possível."
+    },
+    {
+      "pergunta": "Vocês atendem em Rio de Janeiro?",
+      "resposta": "Sim. Estamos em Rio de Janeiro (Recreio dos Bandeirantes). Fale com a gente para confirmar o atendimento no seu endereço."
+    },
+    {
+      "pergunta": "Quais serviços vocês oferecem?",
+      "resposta": "Entre outros: treino personalizado, emagrecimento, hipertrofia, treino em casa. Veja a lista completa na seção de serviços."
+    },
+    {
+      "pergunta": "Quais são as formas de pagamento?",
+      "resposta": "Consulte as opções pelo WhatsApp."
+    },
+    {
+      "pergunta": "Qual o horário de atendimento?",
+      "resposta": "Chame no WhatsApp para confirmar os horários disponíveis."
+    }
+  ],
+  "cta": "Falar com o personal",
+  "whatsapp": "5521999221821",
+  "instagram": "@antoniolealpersonal",
+  "endereco": "Av. Lúcio Costa, 17686 - Recreio dos Bandeirantes",
+  "nota_google": "",
+  "avaliacoes": "17",
+  "horarios": [],
+  "galeria": [],
+  "depoimentos": [],
+  "vendedor": {
+    "nome": "Gustavo"
+  }
+}
