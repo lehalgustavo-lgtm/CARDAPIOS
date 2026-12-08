@@ -108,7 +108,7 @@ let fila = 0;
 try {
   fila = E.proximosLeads().filter((l) => l.produto === "site" || (!l.produto && !l.exemplo)).length;
   info(`empresas na fila esperando a primeira mensagem: ${fila}`);
-  if (fila >= (b.fila_alvo ?? 250)) info(`a fila tem ${b.fila_alvo ?? 250} ou mais: a busca para e volta quando a fila zerar (isso é normal).`);
+  if (fila >= 400) info("a fila tem 400 ou mais: a busca pausa até a fila diminuir (isso é normal).");
 } catch (e) { info(`não consegui ler a fila: ${e.message}`); }
 try {
   const bj = JSON.parse(fs.readFileSync(E.caminho("data", "busca.json"), "utf8"));
