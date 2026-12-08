@@ -228,17 +228,26 @@ export function abordagemSite(config, lead, estrutura) {
   // o pedido de permissão (com prévia pronta, oferece a prévia)
   // sem link na primeira mensagem: com prévia pronta, oferece a prévia; sem prévia, pede para explicar.
   // O link vai quando a pessoa responder (ou no 1º follow-up).
-  const pedir = comPrevia
-    ? sorteio([
-        `Inclusive já montei uma prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`} para ${pessoa ? "você" : "vocês"} ver${pessoa ? "" : "em"} como ficaria. Posso te mandar?`,
-        `Já deixei pronta uma prévia de como ficaria o ${pessoa ? "seu site" : "site de vocês"}. Faz sentido eu te mandar para dar uma olhada?`,
-        `Posso te mostrar em 2 minutos como ficaria? Já deixei uma prévia pronta ${pessoa ? "com o seu nome" : `com o nome da ${empresa}`}.`,
-      ])
-    : sorteio([
-        `Posso te explicar em 2 minutos como um site simples transforma essas pesquisas em pedidos de orçamento no ${pessoa ? "seu WhatsApp" : "WhatsApp de vocês"}?`,
-        `Faz sentido eu te explicar rapidamente como funciona?`,
-        `Posso te explicar como funciona? Leva 2 minutos.`,
-      ]);
+  // pergunta pelo responsável (empresa) junto com a oferta da prévia; com profissional que atende em
+  // nome próprio, fala direto com ela/ele
+  const pedir = pessoa
+    ? comPrevia
+      ? sorteio([
+          `Inclusive já montei uma prévia do site com o seu nome para você ver como ficaria. Posso te mandar?`,
+          `Posso te mostrar em 2 minutos como ficaria? Já deixei uma prévia pronta com o seu nome.`,
+        ])
+      : sorteio([`Posso te explicar em 2 minutos como funciona?`, `Faz sentido eu te explicar rapidamente como funciona?`])
+    : comPrevia
+      ? sorteio([
+          `Já deixei pronta uma prévia de como ficaria o site de vocês. Estou falando com o responsável pela ${empresa}? Se for, te mando agora para dar uma olhada.`,
+          `Inclusive já montei uma prévia do site da ${empresa} para mostrar como ficaria. Você é o responsável pela empresa? Se for, te mando agora.`,
+          `Consigo falar com o responsável pela ${empresa}? Já deixei uma prévia do site pronta e queria mostrar como ficaria.`,
+        ])
+      : sorteio([
+          `Estou falando com o responsável pela ${empresa}? Queria te explicar em 2 minutos como um site simples transforma essas pesquisas em pedidos no WhatsApp de vocês.`,
+          `Você é o responsável pela ${empresa}? Se for, te explico rapidamente como funciona.`,
+          `Consigo falar com o responsável pela ${empresa}? Queria mostrar como um site resolve isso, leva 2 minutos.`,
+        ]);
   const busca = `"${a.busca}"`;
   const textos = [
     // 0) elogio → não tem site → concorrente → permissão (como o seu modelo 1)
@@ -271,7 +280,7 @@ export function followupSite(config, lead, n = 0, mandouLink = true) {
   const zap = pessoa ? "seu WhatsApp" : "WhatsApp de vocês";
   const ver = lead.demo ? (mandouLink ? "Conseguiu abrir a prévia que te mandei?" : `Quer ver como ficaria o ${pessoa ? "seu" : "de vocês"}?`) : "Faz sentido conversarmos?";
   if (!mandouLink && lead.demo && (Number(n) || 0) === 0)
-    return [`${abre} Para facilitar, já deixei pronta a prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`}: ${lead.demo}\nDá uma olhada quando puder e me diz o que achou?`];
+    return [`${abre} Para facilitar, já deixei pronta a prévia do site ${pessoa ? "com o seu nome" : `da ${empresa}`}: ${lead.demo}\nDá uma olhada quando puder e me diz o que achou?${pessoa ? "" : " Se o responsável for outra pessoa, pode repassar para ele."}`];
   const angulos = [
     `${abre} Só retomando: hoje quem pesquisa "${a.busca}" no Google encontra os concorrentes e não encontra ${pessoa ? "você" : `a ${empresa}`}. Um site simples resolve isso e leva o cliente direto para o ${zap}. Faz sentido conversarmos?`,
     `${abre} Pensa assim: ${a.valor}. Como o site é pagamento único, sem mensalidade, um cliente novo já paga o investimento. ${ver}`,
