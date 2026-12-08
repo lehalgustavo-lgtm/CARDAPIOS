@@ -5,7 +5,7 @@ const FORTES = [
   /mensagem autom[aá]tica|resposta autom[aá]tica|atendimento autom[aá]tico|assistente virtual|atendente virtual|\bchatbot\b/i,
   /(em breve|logo|assim que poss[ií]vel|o mais (breve|r[aá]pido) poss[ií]vel)[^.!?\n]{0,50}(retornar|responder|entrar(emos)? em contato|daremos retorno|um de nossos|uma de nossas|nossa equipe|atendente|ser[aá] atendid)/i,
   /\b(retornaremos|responderemos|daremos (um )?retorno|entraremos em contato)\b/i,
-  /(recebemos|agradecemos) (a )?(sua |seu )?(mensagem|contato)/i,
+  /(recebemos|agradecemos|agradece) (a |o )?(sua |seu )?(mensagem|contato)/i,
   /(obrigad[oa]|agradecemos) (por|pelo|pela) (entrar em contato|(o |a )?(seu |sua )?(contato|mensagem))/i,
   /hor[aá]rio de (atendimento|funcionamento)\s*(é|e|:|de)|fora do (nosso )?hor[aá]rio|no momento (n[ãa]o (estamos|podemos|conseguimos)|estamos (fora|ausentes|indispon|em atendimento))|estamos (fechados|ausentes) no momento/i,
   /(digite|responda com|envie|escolha|selecione|clique)[^\n]{0,40}(o n[úu]mero|a op[çc][ãa]o|uma (das )?op[çc]|\b1\b)/i,
@@ -24,7 +24,7 @@ export function pareceAutomatica(texto, msDesdeNossa = Infinity, jaConversou = f
   if (FORTES.some((r) => r.test(t))) return true;
   if ((t.match(OPCOES) || []).length >= 2) return true;
   // saudação de boas-vindas que chega segundos depois da nossa mensagem, antes de a pessoa conversar
-  if (!jaConversou && msDesdeNossa < 2 * 60_000 && SAUDACAO.test(t)) return true;
+  if (!jaConversou && SAUDACAO.test(t)) return true;
   if (!jaConversou && msDesdeNossa < 12_000 && t.length > 60) return true; // ninguém lê e escreve isso em 12 segundos
   return false;
 }

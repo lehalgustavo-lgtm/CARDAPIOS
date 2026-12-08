@@ -1008,6 +1008,9 @@ async function responder(tel) {
   }
   const c = acharContato(tel);
   if (!c || ["humano", "optout", "sem_whatsapp"].includes(c.etapa)) return;
+  // nada novo do cliente desde a minha última mensagem (ex.: já respondi tudo junto): não responde de novo
+  const ultimoMeu = c.historico.map((h) => h.de).lastIndexOf("eu");
+  if (c.etapa !== "cliente" && !c.historico.slice(ultimoMeu + 1).some((h) => h.de === "cliente")) return;
   ocupados.add(tel);
   try {
     if (c.etapa === "cliente" && c.cliente?.tipo === "site") {
@@ -1072,14 +1075,20 @@ async function aoReceber({ messages, type }) {
     const nossaUltima = [...c.historico].reverse().find((h) => h.de === "eu");
     const desdeNossa = nossaUltima ? Date.now() - new Date(nossaUltima.em).getTime() : Infinity;
     E.registrar(c, "cliente", texto);
-    // resposta automática do WhatsApp Business: não é a pessoa. Não responde, não comenta e espera a pessoa de verdade.
+    // resposta automática do WhatsApp Business: o bot responde normalmente (sem dizer que viu que é automática),
+    // mas só UMA vez por conversa, para não ficar respondendo a robô em círculo.
     if (!["cliente", "humano", "optout"].includes(c.etapa) && !temMidia(m) && pareceAutomatica(texto, desdeNossa, humanoAntes)) {
+      const ultimaAuto = c.historico.slice(0, -1).map((h, i) => (h.auto ? i : -1)).filter((i) => i >= 0).pop();
+      const jaRespondeuAuto = ultimaAuto !== undefined && c.historico.slice(ultimaAuto + 1, -1).some((h) => h.de === "eu");
       c.historico[c.historico.length - 1].auto = true;
-      c.ultima_resposta = respostaAntes;
-      E.salvar();
-      E.log(`[${c.lead.nome}] mensagem automática da empresa (ignorada, espero a pessoa): ${texto.slice(0, 80)}`);
-      setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(5000, 40000));
-      continue;
+      if (jaRespondeuAuto && !humanoAntes) {
+        c.ultima_resposta = respostaAntes;
+        E.salvar();
+        E.log(`[${c.lead.nome}] outra mensagem automática da empresa (já respondi uma; espero a pessoa): ${texto.slice(0, 80)}`);
+        setTimeout(() => sock?.readMessages?.([m.key]).catch(() => {}), aleatorio(5000, 40000));
+        continue;
+      }
+      E.log(`[${c.lead.nome}] mensagem automática da empresa (respondo normalmente): ${texto.slice(0, 80)}`);
     }
     E.salvar();
     E.log(`[${c.lead.nome}] cliente: ${texto.slice(0, 80)}`);
